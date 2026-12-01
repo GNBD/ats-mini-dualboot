@@ -604,6 +604,46 @@ static bool appImageOk(const esp_partition_t *part)
 
 static bool setBootSlot(int targetSlot);
 
+// ---------------------------------------------------------------------------
+// App-boot start splash spinner: shown between the encoder check and the jump
+// into App0/App1, like the MFL start splash.
+// ---------------------------------------------------------------------------
+static volatile bool gBootSpinRun = false;
+static volatile TaskHandle_t gBootSpinTask = nullptr;
+
+static void bootSpinTask(void *)
+{
+  int a = 0;
+  while(gBootSpinRun)
+  {
+    tft.fillRect(144, 114, 32, 32, COL_BG);
+    tft.drawArc(160, 130, 9, 12, a, a + 90, COL_TEXT);
+    a += 14;
+    if(a >= 360) a -= 360;
+    vTaskDelay(pdMS_TO_TICKS(55));
+  }
+  tft.fillRect(144, 114, 32, 32, COL_BG);
+  gBootSpinTask = nullptr;
+  vTaskDelete(NULL);
+}
+
+static void bootSpinStart()
+{
+  if(gBootSpinTask) return;
+  gBootSpinRun = true;
+  xTaskCreatePinnedToCore(bootSpinTask, "bootspin", 3072, nullptr, 1,
+                          (TaskHandle_t *)&gBootSpinTask, 0);
+}
+
+static void bootSpinStop()
+{
+  if(!gBootSpinTask) return;
+  gBootSpinRun = false;
+  uint32_t t0 = millis();
+  while(gBootSpinTask && (millis() - t0) < 500) delay(5);
+  gBootSpinTask = nullptr;
+}
+
 static bool bootToApp(esp_partition_subtype_t appSubtype)
 {
   const esp_partition_t *app = esp_partition_find_first(
@@ -614,6 +654,7 @@ static bool bootToApp(esp_partition_subtype_t appSubtype)
   // ROM loader.
   if(!appImageOk(app))
   {
+    bootSpinStop();
     const char *name = (appSubtype == ESP_PARTITION_SUBTYPE_APP_OTA_0)
       ? "APP0" : "APP1";
     Serial.printf("boot blocked: %s has no valid image\n", name);
@@ -627,6 +668,7 @@ static bool bootToApp(esp_partition_subtype_t appSubtype)
   // before the slot is committed: patch, then otadata, then restart.
   if(!setBootSlot(appSubtype == ESP_PARTITION_SUBTYPE_APP_OTA_0 ? 0 : 1))
   {
+    bootSpinStop();
     uiWarn("Env switch failed");
     return false;                           // stay in the recovery
   }
@@ -708,7 +750,10 @@ static void runSlotInfo(bool isApp1)
   {
     String file = loadFwFile(isApp1 ? 1 : 0);
     uint32_t installed = loadFwTime(isApp1 ? 1 : 0);
-    if(loadFwVer(isApp1 ? 1 : 0) != String(d.version))
+    // Provenance only counts while the recorded version still matches the
+    // image: another firmware in this slot must not keep the old tag.
+    bool provenance = (loadFwVer(isApp1 ? 1 : 0) == String(d.version));
+    if(!provenance)
     {
       file = "";
       installed = 0;
@@ -738,6 +783,9 @@ static void runSlotInfo(bool isApp1)
     slotInfoRow(88, "SLOT SIZE", String(p->size / (1024 * 1024)) + " MB");
     slotInfoRow(102, "FILE", file.length() ? file : "-");
     slotInfoRow(116, "INSTALLED", when);
+    // Release tag recorded by the GitHub hub; "-" for Local/Network flashes.
+    String tag = provenance ? loadFwTag(isApp1 ? 1 : 0) : String();
+    slotInfoRow(130, "TAG", tag.length() ? tag : "-");
   }
 
   uiHintBar("", "HOLD=BACK");
@@ -753,14 +801,19 @@ static void runSlotInfo(bool isApp1)
 
 static void drawBootModeMenu(bool isApp1, int selected)
 {
-  static const int icons[BOOT_MODE_COUNT] = {ICON_BOOT, ICON_HOLD, ICON_ABOUT};
-  static const uint16_t accs[BOOT_MODE_COUNT] = {COL_OK, COL_GOLD, COL_ACC};
+  static const int icons[BOOT_MODE_COUNT] = {ICON_BOOT, ICON_HOLD, ICON_ABOUT,
+                                             ICON_UPDATE};
+  static const uint16_t accs[BOOT_MODE_COUNT] = {COL_OK, COL_GOLD, COL_ACC,
+                                                 COL_ACC2};
 
   static const char *desc[BOOT_MODE_COUNT] = {
     "Boots the app normally",
     "Press and keep holding",
-    "Version, build, file, install"
+    "Version, build, file, install",
+    "Check GitHub for a newer release"
   };
+  // The Update tile keeps the result of the last check.
+  desc[3] = gUpdDesc;
 
   drawTilePage(isApp1 ? "BOOT APP1" : "BOOT APP0", NULL,
                desc[selected], "CLICK=OPEN  HOLD=BACK",
@@ -865,9 +918,18 @@ static void runBootModeMenu(bool isApp1)
       if(!ok) return;                      // empty slot -> back to main menu
     }
     else if(selected == 1) runHoldModeBoot(isApp1);
-    else
+    else if(selected == 2)
     {
       runSlotInfo(isApp1);
+      drawBootModeMenu(isApp1, selected);
+    }
+    else
+    {
+      // Publish "checking" first so the tile shows a live state, then the
+      // result of the (bounded) GitHub comparison.
+      ghSetUpd(1, "Checking GitHub...");
+      drawBootModeMenu(isApp1, selected);
+      ghCheckForUpdate(isApp1);
       drawBootModeMenu(isApp1, selected);
     }
   }

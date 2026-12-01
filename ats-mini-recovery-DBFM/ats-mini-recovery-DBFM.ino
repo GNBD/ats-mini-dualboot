@@ -47,6 +47,11 @@
 #define KB_MAX_KEYS          48
 #define HOLD_NOTICE_MS       500
 
+// Engineering mode gate: when the callsign contains this keyword, Settings >
+// About opens the engineering screens instead of the About pages. Removing
+// the keyword closes the gate again; the engineering settings stay stored.
+#define ENG_KEYWORD          "eng!!"
+
 static constexpr const lgfx::IFont* FONT_LARGE = &lgfx::fonts::Font4;
 static constexpr const lgfx::IFont* FONT_SMALL = &lgfx::fonts::Font2;
 static constexpr const lgfx::IFont* FONT_TINY  = &lgfx::fonts::Font0;
@@ -80,7 +85,7 @@ static constexpr const lgfx::IFont* FONT_TINY  = &lgfx::fonts::Font0;
 #define COL_KEY     0x10A3            // RGB(2,5,3)
 #define COL_KEYSEL  0x1A0D            // RGB(3,16,13)
 
-#define RECOVERY_VERSION "4.3.5"
+#define RECOVERY_VERSION "4.3.6"
 
 // Default: fetch this .txt (one URL per line). Local /update_url.txt and
 // DEFAULT_UPDATE_URLS are fallbacks when the remote list is unavailable.
@@ -88,6 +93,38 @@ static const char *REMOTE_UPDATE_URL_TXT =
   "https://gnbdatsmini.netlify.app/update_url.txt";
 
 static const char *DEFAULT_UPDATE_URLS[MAX_URLS] = {};
+
+// GitHub hub: repository list, one https://github.com/owner/repo per line.
+// The server copy wins, the last good list stays in NVS, and this compiled
+// copy is the last resort so the hub still opens offline.
+static const char *REMOTE_GITHUB_URL_TXT =
+  "https://gnbdatsmini.netlify.app/github_url_release.TXT";
+
+static const char *DEFAULT_GITHUB_REPOS[] = {
+  "AnTruongTV/ats-mini-airband",
+  "barchiesi/ats-mini",
+  "cdburgess75/AirTime",
+  "ep3mhb/resonik-ats-mini",
+  "esp32-si4732/ats-mini",
+  "F4DHY/ats-mini",
+  "fernandofatech/ats-mini-pu2qtf",
+  "GNBD/ats-mini-dualboot",
+  "GNBD/miniradio",
+  "isod89/nova-firmware",
+  "ivanessb/ATS-MINI-websdr",
+  "jh78bb/ats-mini-kr-ui",
+  "kizomanizo/ats-mini-kizito",
+  "satan666000/ATS-MINI-FIRMWARE",
+  "lsongdev/tinyradio",
+  "khanfar/diamond-radio-ats-mini",
+  "eldontyrellcorp/ats-mini-extended-edition",
+  "openwrt-1983/ats-mini-cn",
+  "openwrt-1983/ats-mini-cn-net",
+  "phys1csgamez/phys1cs-radio",
+  "PV2KSM/ats-mini-pv2ksm",
+  "wendells01/bruce-ats-mini",
+  "wsalmi/ats-mini-salmer"
+};
 
 LGFX tft;
 
@@ -161,9 +198,22 @@ static const char *wifiMenu[] = {
 static const char *bootModeMenu[] = {
   "Default boot",
   "Hold mode",
-  "Info"
+  "Info",
+  "Update"
 };
 #define BOOT_MODE_COUNT (sizeof(bootModeMenu) / sizeof(bootModeMenu[0]))
+
+// Description shown on the Update tile of the boot menu; written by the
+// GitHub check so the tile keeps the last result (0 idle, 1 checking,
+// 2 up to date, 3 update available, 4 failed, 5 no GitHub source).
+static int gUpdState = 0;
+static char gUpdDesc[40] = "Check GitHub for a newer release";
+
+// Engineering extras (see 18_eng.h). Loaded in loadUiIdentity() so the input
+// layer and the boot menu can read them without touching NVS themselves.
+static bool gEngEncReverse = false;   // swap the encoder direction
+static bool gEngEncAccel = true;      // acceleration on/off
+static int  gEngBootWaitMs = 5000;    // boot-menu idle auto-boot delay
 
 
 // Split sections, in the original source order.
@@ -185,3 +235,5 @@ static const char *bootModeMenu[] = {
 #include "14_partition.h"
 #include "15_backup.h"
 #include "16_main.h"
+#include "17_github.h"
+#include "18_eng.h"

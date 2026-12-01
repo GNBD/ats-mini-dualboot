@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: MIT
 // Part of ats-mini-recovery-theme. Included by the main .ino in this order.
 
+#include <mbedtls/sha256.h>
+
 // ---------------------------------------------------------------------------
 // Firmware flashing (app OTA)
 // ---------------------------------------------------------------------------
@@ -212,6 +214,7 @@ static size_t computeAppImageSize(File &file, uint32_t appOffset, size_t fileSiz
 // ---------------------------------------------------------------------------
 
 static volatile bool gWebFlash = false;
+static volatile bool gWebNet = false;
 static volatile uint32_t gUploadLastMs = 0;   // 0 = no upload in flight
 static volatile int  gFlashPct = -1;
 static char          gFlashMsg[48];
@@ -271,11 +274,199 @@ static void uiNote(const char *msg)
   gSprite.pushSprite(0, 0);
 }
 
+// The OTA screen is painted by the main UI task only.  A background flash task
+// stores the last progress here and the UI task renders it from batteryTick()
+// (polled by every menu loop).  Two tasks never touch gSprite at once.
+static volatile bool gOtaUiPending = false;
+static int           gOtaUiPct = 0;
+static char          gOtaUiStatus[48] = "";
+static char          gOtaUiDetail[80] = "";
+static portMUX_TYPE  gOtaUiMux = portMUX_INITIALIZER_UNLOCKED;
+
+static void otaUiSet(int percent, const char *status, const char *detail)
+{
+  taskENTER_CRITICAL(&gOtaUiMux);
+  gOtaUiPct = percent;
+  strlcpy(gOtaUiStatus, status ? status : "", sizeof(gOtaUiStatus));
+  strlcpy(gOtaUiDetail, detail ? detail : "", sizeof(gOtaUiDetail));
+  gOtaUiPending = true;
+  taskEXIT_CRITICAL(&gOtaUiMux);
+}
+
+// Called from the UI task. Returns true when it painted an OTA frame.
+static bool otaUiTick()
+{
+  if(!gWebFlash) return false;
+
+  static uint32_t lastPaint = 0;
+  bool pending = gOtaUiPending;
+  // Anything else that redraws (menu, splash) is overwritten here, so the
+  // device keeps showing the OTA screen for the whole flash.
+  if(!pending && millis() - lastPaint < 250) return false;
+
+  int pct;
+  char status[sizeof(gOtaUiStatus)];
+  char detail[sizeof(gOtaUiDetail)];
+  taskENTER_CRITICAL(&gOtaUiMux);
+  gOtaUiPending = false;
+  pct = gOtaUiPct;
+  strlcpy(status, gOtaUiStatus, sizeof(status));
+  strlcpy(detail, gOtaUiDetail, sizeof(detail));
+  taskEXIT_CRITICAL(&gOtaUiMux);
+
+  drawOtaProgress(pct, status, detail);
+  lastPaint = millis();
+  return true;
+}
+
+// Maps the OTA phase onto the web /flashstatus percentage. A network flash
+// spends 0-50 on the download, 50-60 on verification and 60-100 on the write;
+// an uploaded file uses the full 0-100.
+static void webProgress(int percent, const char *status)
+{
+  if(!gWebFlash) return;
+  int pct = percent;
+  if(gWebNet)
+  {
+    if(gOta.step == 0) pct = percent / 2;
+    else if(gOta.step == 1) pct = 50 + percent / 10;
+    else pct = 60 + (percent * 40) / 100;
+  }
+  if(pct < 0) pct = 0;
+  if(pct > 100) pct = 100;
+  flashSetProgress(pct, status);
+}
+
 static void uiProgress(int percent, const char *status, const char *detail = nullptr)
 {
-  if(gWebFlash) flashSetProgress(percent, status);
-  if(gUiQuiet) return;
-  drawUpdateProgress(percent, status, detail);
+  if(gWebFlash)
+  {
+    // A background task must not draw: publish the frame for the UI task.
+    webProgress(percent, status);
+    otaUiSet(percent, status, detail);
+    return;
+  }
+  drawOtaProgress(percent, status, detail);
+}
+
+static void otaSetTarget(int slot)
+{
+  gOta.target = slot ? "App1 / 0x390000" : "App0 / 0x10000";
+}
+
+// Validates an app image in LittleFS without touching the target partition.
+// Checks the ESP image header, the segment chain, the app descriptor and the
+// SHA-256 appended to the image. imageLen is the exact image length to write.
+static bool validateAppFile(File &file, uint32_t offset, size_t avail,
+                            const char *detail, String &err, size_t &imageLen)
+{
+  imageLen = 0;
+  err = "";
+  if(avail < 24) { err = "Image too small"; return false; }
+
+  uint8_t hdr[24];
+  file.seek(offset);
+  if(file.read(hdr, sizeof(hdr)) != sizeof(hdr))
+  {
+    err = "Read failed";
+    return false;
+  }
+  if(hdr[0] != 0xE9) { err = "Not an app image"; return false; }
+  uint8_t segCount = hdr[1];
+  if(segCount < 1 || segCount > 16) { err = "Bad segment count"; return false; }
+
+  uint16_t chip = (uint16_t)hdr[12] | ((uint16_t)hdr[13] << 8);
+  if(chip != 0x0009) { err = "Wrong chip (not ESP32-S3)"; return false; }
+  if(hdr[23] != 1) { err = "No image SHA"; return false; }
+
+  uint32_t pos = 24;
+  for(uint8_t i = 0; i < segCount; i++)
+  {
+    file.seek(offset + pos);
+    uint8_t sh[8];
+    if(file.read(sh, sizeof(sh)) != sizeof(sh))
+    {
+      err = "Truncated header";
+      return false;
+    }
+    uint32_t dlen = (uint32_t)sh[4] | ((uint32_t)sh[5] << 8) |
+                    ((uint32_t)sh[6] << 16) | ((uint32_t)sh[7] << 24);
+    if(dlen == 0 || (uint64_t)pos + 8 + dlen > avail)
+    {
+      err = "Bad segment";
+      return false;
+    }
+    pos += 8 + dlen;
+  }
+
+  uint32_t len = pos + 1;
+  len = (len + 15u) & ~15u;
+  len += 32;
+  if((uint64_t)len > avail) { err = "Truncated image"; return false; }
+
+  uint32_t magic = 0;
+  file.seek(offset + 0x20);
+  if(file.read((uint8_t *)&magic, 4) != 4)
+  {
+    err = "Read failed";
+    return false;
+  }
+  if(magic != 0xABCD5432u) { err = "Bad app descriptor"; return false; }
+
+  const size_t body = len - 32;
+  mbedtls_sha256_context ctx;
+  mbedtls_sha256_init(&ctx);
+  if(mbedtls_sha256_starts(&ctx, 0) != 0)
+  {
+    mbedtls_sha256_free(&ctx);
+    err = "SHA init failed";
+    return false;
+  }
+
+  uint8_t buf[1024];
+  size_t done = 0;
+  int lastPct = -1;
+  file.seek(offset);
+  while(done < body)
+  {
+    size_t n = body - done;
+    if(n > sizeof(buf)) n = sizeof(buf);
+    size_t r = file.read(buf, n);
+    if(r == 0)
+    {
+      mbedtls_sha256_free(&ctx);
+      err = "Read failed";
+      return false;
+    }
+    mbedtls_sha256_update(&ctx, buf, r);
+    done += r;
+    gOta.got = (uint32_t)done;
+    int pct = (int)((uint64_t)done * 100 / body);
+    if(pct != lastPct)
+    {
+      uiProgress(pct, "Verifying...", detail);
+      lastPct = pct;
+    }
+  }
+
+  uint8_t digest[32], stored[32];
+  mbedtls_sha256_finish(&ctx, digest);
+  mbedtls_sha256_free(&ctx);
+
+  file.seek(offset + body);
+  if(file.read(stored, sizeof(stored)) != sizeof(stored))
+  {
+    err = "Read digest failed";
+    return false;
+  }
+  if(memcmp(digest, stored, sizeof(digest)) != 0)
+  {
+    err = "SHA-256 mismatch";
+    return false;
+  }
+
+  imageLen = len;
+  return true;
 }
 
 static bool flashFirmware(const String &filename, int targetSlot)
@@ -339,9 +530,43 @@ static bool flashFirmware(const String &filename, int targetSlot)
 
   if(merged) uiNote("Merged image -> app only");
 
+  char detail[72];
+  snprintf(detail, sizeof(detail), "%s -> App%d", filename.c_str(), targetSlot);
+
+  otaSetTarget(targetSlot);
+  gOta.step = 1;
+  gOta.failStep = -1;
+  gOta.got = 0;
+  gOta.total = (uint32_t)appSize;
+  gOta.bps = 0;
+  uiProgress(0, "Verifying...", detail);
+
+  String err;
+  size_t imageLen = 0;
+  if(!validateAppFile(file, appOffset, appSize, detail, err, imageLen))
+  {
+    gOta.step = 1;
+    gOta.failStep = 1;
+    gOta.got = 0;
+    uiProgress(100, "VERIFY FAILED", err.c_str());
+    delay(1500);
+    uiWarn(err.length() ? err.c_str() : "Invalid firmware");
+    file.close();
+    return false;                           // target partition untouched
+  }
+  appSize = imageLen;
+
+  gOta.step = 2;
+  gOta.failStep = -1;
+  gOta.got = 0;
+  gOta.total = (uint32_t)appSize;
+  gOta.bps = 0;
+
   esp_ota_handle_t handle = 0;
   if(esp_ota_begin(target, appSize, &handle) != ESP_OK)
   {
+    gOta.failStep = 2;
+    uiProgress(0, "FLASH FAILED", "begin failed");
     uiWarn("Update begin failed");
     file.close();
     return false;
@@ -351,9 +576,7 @@ static bool flashFirmware(const String &filename, int targetSlot)
   uint8_t buf[1024];
   size_t written = 0;
   int lastPercent = -1;
-
-  char detail[64];
-  snprintf(detail, sizeof(detail), "%s -> App%d", filename.c_str(), targetSlot);
+  uint32_t writeStart = millis();
 
   while(written < appSize)
   {
@@ -363,13 +586,19 @@ static bool flashFirmware(const String &filename, int targetSlot)
 
     if(esp_ota_write(handle, buf, toRead) != ESP_OK)
     {
+      gOta.failStep = 2;
+      gOta.got = (uint32_t)written;
+      uiProgress((int)(written * 100 / appSize), "FLASH FAILED", "write error");
       uiWarn("Write error");
       esp_ota_abort(handle);
       file.close();
       return false;
     }
     written += toRead;
-    int percent = (written * 100) / appSize;
+    gOta.got = (uint32_t)written;
+    uint32_t elapsed = millis() - writeStart;
+    gOta.bps = elapsed ? (uint32_t)((uint64_t)written * 1000 / elapsed) : 0;
+    int percent = (int)(written * 100 / appSize);
     if(percent != lastPercent)
     {
       uiProgress(percent, "Flashing...", detail);
@@ -380,6 +609,9 @@ static bool flashFirmware(const String &filename, int targetSlot)
 
   if(written != appSize || esp_ota_end(handle) != ESP_OK)
   {
+    gOta.failStep = 2;
+    gOta.got = (uint32_t)written;
+    uiProgress(100, "FLASH FAILED", "verify error");
     uiWarn("Update failed");
     return false;
   }
@@ -391,11 +623,13 @@ static bool flashFirmware(const String &filename, int targetSlot)
     saveFwMeta((uint8_t)targetSlot, filename, ver);
   }
 
-  if(!gUiQuiet)
-  {
-    drawUpdateProgress(100, "Done!", detail);
-    delay(1000);
-  }
+  gOta.step = 4;
+  gOta.failStep = -1;
+  gOta.got = (uint32_t)appSize;
+  gOta.total = (uint32_t)appSize;
+  gOta.bps = 0;
+  uiProgress(100, "Done!", detail);
+  delay(1000);
   return true;
 }
 
@@ -489,16 +723,19 @@ static void showNetworkWait(const char *line)
 
 static bool downloadToFile(const String &url, const String &fname)
 {
-  drawUpdateProgress(0, "Connecting...", fname.c_str());
+  // A background (web) flash must not draw here; publish an OTA frame for the
+  // UI task instead of painting the connect splash from this task.
+  if(gWebFlash)
+    uiProgress(0, "Downloading...", fname.c_str());
+  else
+    drawConnectSplash();
 
   HTTPClient http;
   http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
   http.setTimeout(20000);
   if(!http.begin(url)) return false;
 
-  waitAnimStart();
   int code = http.GET();
-  waitAnimStop();
   if(code != HTTP_CODE_OK)
   {
     http.end();
@@ -533,8 +770,14 @@ static bool downloadToFile(const String &url, const String &fname)
   uint32_t lastData = millis();
   WiFiClient *stream = http.getStreamPtr();
 
-  drawUpdateProgress(0, "Downloading...", fname.c_str());
-  if(total <= 0) waitAnimStart();  // unknown length: sweep instead of a frozen bar
+  gOta.step = 0;
+  gOta.failStep = -1;
+  gOta.got = 0;
+  gOta.total = (total > 0) ? (uint32_t)total : 0;
+  gOta.bps = 0;
+  uiProgress(0, "Downloading...", fname.c_str());
+  uint32_t dlStart = millis();
+  uint32_t lastUi = millis();
 
   while(http.connected() || stream->available())
   {
@@ -546,15 +789,23 @@ static bool downloadToFile(const String &url, const String &fname)
       out.write(buf, r);
       got += (int)r;
       lastData = millis();
+      gOta.got = (uint32_t)got;
+      uint32_t el = millis() - dlStart;
+      gOta.bps = el ? (uint32_t)((uint64_t)got * 1000 / el) : 0;
       if(total > 0)
       {
         int percent = (int)((int64_t)got * 100 / total);
         if(percent != lastPercent)
         {
-          drawUpdateProgress(percent, "Downloading...", fname.c_str());
+          uiProgress(percent, "Downloading...", fname.c_str());
           lastPercent = percent;
         }
         if(got >= total) break;
+      }
+      else if(millis() - lastUi >= 300)
+      {
+        uiProgress(0, "Downloading...", fname.c_str());
+        lastUi = millis();
       }
     }
     else
@@ -566,7 +817,6 @@ static bool downloadToFile(const String &url, const String &fname)
 
   out.close();
   http.end();
-  if(total <= 0) waitAnimStop();
 
   bool ok = (total > 0) ? (got == total) : (got > 0);
   if(!ok) LittleFS.remove("/" + fname);
@@ -575,6 +825,7 @@ static bool downloadToFile(const String &url, const String &fname)
 
 static int downloadAllFromUrls()
 {
+  otaSetTarget(0);
   String urls[MAX_URLS];
   int urlCount = loadUrlList(urls, MAX_URLS);
 
@@ -916,6 +1167,7 @@ static bool downloadOneFromUrls(String &outName, int targetSlot)
   }
 
   String fname = urlToFileName(urls[sel]);
+  otaSetTarget(targetSlot);
   if(downloadToFile(urls[sel], fname))
   {
     outName = fname;
@@ -934,114 +1186,135 @@ static bool downloadOneFromUrls(String &outName, int targetSlot)
 }
 
 // Source -> slot -> firmware. Local files flash immediately; network downloads
-// show a confirmation modal with the name, size and source URL first.
+// show a confirmation modal with the name, size and source URL first. GitHub
+// asks for consent first, then runs the release hub; leaving the hub returns
+// to this source list rather than to the slot picker.
 static void runFirmwareUpdate()
 {
-  static const char *sourceNames[] = {"Local files", "Network"};
-  static const int sourceIcons[] = {ICON_FOLDER, ICON_NET};
-  static const uint16_t sourceAccs[] = {COL_GOLD, COL_ACC};
-  int srcSel = runTileChoice("FIRMWARE", "Select source:",
-                             "CLICK=OPEN  HOLD=BACK",
-                             sourceNames, sourceIcons, sourceAccs, 2);
-  if(srcSel < 0) return;
+  static const char *sourceNames[] = {"Local files", "Network", "GitHub"};
+  static const int sourceIcons[] = {ICON_FOLDER, ICON_NET, ICON_OTA};
+  static const uint16_t sourceAccs[] = {COL_GOLD, COL_ACC, COL_ACC2};
 
-  static const char *slotNames[] = {"App0", "App1"};
-  static const int slotIcons[] = {ICON_SLOT0, ICON_SLOT1};
-  static const uint16_t slotAccs[] = {COL_OK, COL_VIOLET};
-  int slotSel = runTileChoice("FIRMWARE", "Select target slot:",
-                              "CLICK=OPEN  HOLD=BACK",
-                              slotNames, slotIcons, slotAccs, 2);
-  if(slotSel < 0) return;
-
-  auto flashNow = [&](const String &name, bool removeCache) -> bool
+  for(;;)
   {
-    gFlashBusy = true;
-    bool ok = flashFirmware(name, slotSel);
-    gFlashBusy = false;
-    if(ok)
+    int srcSel = runTileChoice("FIRMWARE", "Select source:",
+                               "CLICK=OPEN  HOLD=BACK",
+                               sourceNames, sourceIcons, sourceAccs, 3);
+    if(srcSel < 0) return;
+
+    // Legal gate for the link-only download hub; "no" goes back to the list.
+    if(srcSel == 2 && !ghDisclaimer()) continue;
+
+    static const char *slotNames[] = {"App0", "App1"};
+    static const int slotIcons[] = {ICON_SLOT0, ICON_SLOT1};
+    static const uint16_t slotAccs[] = {COL_OK, COL_VIOLET};
+    int slotSel = runTileChoice("FIRMWARE", "Select target slot:",
+                                "CLICK=OPEN  HOLD=BACK",
+                                slotNames, slotIcons, slotAccs, 2);
+    if(slotSel < 0) return;
+
+    if(srcSel == 2)
     {
-      if(!setBootSlot(slotSel))
+      ghRunHub(slotSel);            // hold at the repository list comes back
+      continue;                     // one level up: the source list
+    }
+
+    auto flashNow = [&](const String &name, bool removeCache) -> bool
+    {
+      gFlashBusy = true;
+      bool ok = flashFirmware(name, slotSel);
+      gFlashBusy = false;
+      if(ok)
       {
-        uiWarn("Could not select boot slot");
-        return false;
+        if(!setBootSlot(slotSel))
+        {
+          uiWarn("Could not select boot slot");
+          return false;
+        }
+        // Network downloads are a temporary cache. Keep them on a failed flash
+        // so the user can retry, remove them only after a successful write.
+        if(removeCache) LittleFS.remove("/" + name);
+        otaSetTarget(slotSel);
+        gOta.step = 3;
+        gOta.failStep = -1;
+        gOta.got = gOta.total;
+        gOta.bps = 0;
+        drawOtaProgress(100, "Booting...", name.c_str());
+        delay(600);
+        ESP.restart();
       }
-      // Network downloads are a temporary cache. Keep them on a failed flash
-      // so the user can retry, remove them only after a successful write.
-      if(removeCache) LittleFS.remove("/" + name);
-      delay(500);
-      ESP.restart();
-    }
-    return ok;
-  };
+      return ok;
+    };
 
-  if(srcSel == 1)
-  {
-    String fname;
-    if(!downloadOneFromUrls(fname, slotSel)) return;
-    flashNow(fname, true);
-    return;
-  }
-
-  String files[32];
-  int fileCount = listFirmwareFiles(files, 32);
-  if(fileCount == 0)
-  {
-    gSprite.fillScreen(COL_BG);
-    drawHeader("FIRMWARE");
-    gSprite.setTextColor(COL_WARN, COL_BG);
-    gSprite.drawString("No .bin files found", 8, 54, FONT_SMALL);
-    gSprite.setTextColor(COL_MUTED, COL_BG);
-    gSprite.drawString("Use Network or web upload.", 8, 88, FONT_SMALL);
-    gSprite.pushSprite(0, 0);
-    delay(1800);
-    return;
-  }
-
-  int fileSel = 0;
-  drawFilePage(files, fileCount, fileSel, slotNames[slotSel]);
-
-  while(true)
-  {
-    int8_t fd = readEncoder();
-    if(fd)
+    if(srcSel == 1)
     {
-      fileSel = (fileSel + fd) % fileCount;
-      if(fileSel < 0) fileSel += fileCount;
-      drawFilePage(files, fileCount, fileSel, slotNames[slotSel]);
+      String fname;
+      if(!downloadOneFromUrls(fname, slotSel)) return;
+      flashNow(fname, true);
+      return;
     }
 
-    BtnEvent ev = readButtonEvent();
-    if(ev == BTN_NONE) { delay(10); continue; }
-    if(ev == BTN_HOLD) return;
-
-    if(gFlashBusy || uploadBusy())
+    String files[32];
+    int fileCount = listFirmwareFiles(files, 32);
+    if(fileCount == 0)
     {
       gSprite.fillScreen(COL_BG);
       drawHeader("FIRMWARE");
       gSprite.setTextColor(COL_WARN, COL_BG);
-      gSprite.drawString("Web flash running", 8, 60, FONT_SMALL);
+      gSprite.drawString("No .bin files found", 8, 54, FONT_SMALL);
       gSprite.setTextColor(COL_MUTED, COL_BG);
-      gSprite.drawString("Wait for it to finish", 8, 80, FONT_SMALL);
+      gSprite.drawString("Use Network or web upload.", 8, 88, FONT_SMALL);
       gSprite.pushSprite(0, 0);
-      delay(1200);
-      drawFilePage(files, fileCount, fileSel, slotNames[slotSel]);
-      continue;
+      delay(1800);
+      return;
     }
 
-    File localFile = LittleFS.open("/" + files[fileSel], "r");
-    int localSize = localFile ? (int)localFile.size() : -1;
-    if(localFile) localFile.close();
-
-    if(!firmwareConfirmModal("Local Flash", files[fileSel], localSize, slotSel,
-                             "Source file:",
-                             String("LittleFS:/") + files[fileSel]))
-    {
-      drawFilePage(files, fileCount, fileSel, slotNames[slotSel]);
-      continue;
-    }
-
-    flashNow(files[fileSel], false);
+    int fileSel = 0;
     drawFilePage(files, fileCount, fileSel, slotNames[slotSel]);
+
+    while(true)
+    {
+      int8_t fd = readEncoder();
+      if(fd)
+      {
+        fileSel = (fileSel + fd) % fileCount;
+        if(fileSel < 0) fileSel += fileCount;
+        drawFilePage(files, fileCount, fileSel, slotNames[slotSel]);
+      }
+
+      BtnEvent ev = readButtonEvent();
+      if(ev == BTN_NONE) { delay(10); continue; }
+      if(ev == BTN_HOLD) return;
+
+      if(gFlashBusy || uploadBusy())
+      {
+        gSprite.fillScreen(COL_BG);
+        drawHeader("FIRMWARE");
+        gSprite.setTextColor(COL_WARN, COL_BG);
+        gSprite.drawString("Web flash running", 8, 60, FONT_SMALL);
+        gSprite.setTextColor(COL_MUTED, COL_BG);
+        gSprite.drawString("Wait for it to finish", 8, 80, FONT_SMALL);
+        gSprite.pushSprite(0, 0);
+        delay(1200);
+        drawFilePage(files, fileCount, fileSel, slotNames[slotSel]);
+        continue;
+      }
+
+      File localFile = LittleFS.open("/" + files[fileSel], "r");
+      int localSize = localFile ? (int)localFile.size() : -1;
+      if(localFile) localFile.close();
+
+      if(!firmwareConfirmModal("Local Flash", files[fileSel], localSize, slotSel,
+                               "Source file:",
+                               String("LittleFS:/") + files[fileSel]))
+      {
+        drawFilePage(files, fileCount, fileSel, slotNames[slotSel]);
+        continue;
+      }
+
+      flashNow(files[fileSel], false);
+      drawFilePage(files, fileCount, fileSel, slotNames[slotSel]);
+    }
   }
 }
 
@@ -1127,6 +1400,7 @@ static void runDbfmOta()
 
   // DBFM OTA always uses app0. app1 and the running recovery are untouched.
   const int slotSel = 0;
+  otaSetTarget(slotSel);
 
   String fname = DBFM_UPDATER_FILE;
   if(!downloadToFile(DBFM_UPDATER_URL, fname))
@@ -1151,7 +1425,12 @@ static void runDbfmOta()
   }
   LittleFS.remove("/" + fname);
 
-  drawUpdateProgress(100, "Done!", "Starting updater...");
+  otaSetTarget(0);
+  gOta.step = 3;
+  gOta.failStep = -1;
+  gOta.got = gOta.total;
+  gOta.bps = 0;
+  drawOtaProgress(100, "Booting...", fname.c_str());
   delay(800);
   ESP.restart();
 }

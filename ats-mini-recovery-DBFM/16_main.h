@@ -37,6 +37,15 @@ static void runRecoveryMenu(int initialSelected = -1, bool idleBoot = false)
   static uint32_t lastWifiAnim = 0;
   while(true)
   {
+    // A web flash owns the screen: stop the menu, its animations and the idle
+    // auto boot until the flash task is done.
+    if(gFlashBusy)
+    {
+      otaUiTick();
+      delay(10);
+      continue;
+    }
+
     if(gUiRefresh)
     {
       gUiRefresh = false;
@@ -128,7 +137,7 @@ static void runRecoveryMenu(int initialSelected = -1, bool idleBoot = false)
       continue;
     }
 
-    if(idleActive && now - idleStart >= 5000)
+    if(idleActive && now - idleStart >= (uint32_t)gEngBootWaitMs)
     {
       Serial.println("boot menu idle -> last slot");
       bool ok = gBootIsApp1 ? bootToApp1() : bootToApp0();
@@ -141,10 +150,11 @@ static void runRecoveryMenu(int initialSelected = -1, bool idleBoot = false)
     float bootProgress = -1.0f;
     if(idleActive)
     {
-      int left = 5 - (int)((now - idleStart) / 1000);
+      int total = gEngBootWaitMs / 1000;
+      int left = total - (int)((now - idleStart) / 1000);
       if(left < 1) left = 1;
       countdown = left;
-      bootProgress = (now - idleStart) / 5000.0f;
+      bootProgress = (now - idleStart) / (float)gEngBootWaitMs;
       if(bootProgress > 1.0f) bootProgress = 1.0f;
       dirty = true;                       // animate the whole-slot loading bar
     }
@@ -267,6 +277,7 @@ void setup()
   gSprite.fillScreen(COL_BG);
   uiDotGrid();
   loadUiIdentity();
+  applyEngCpuBoot();
 
   // Boot menu always: no splash, the menu is drawn as soon as the display is
   // ready. Self checks still run and only pop up on failure.
@@ -278,27 +289,27 @@ void setup()
     // Callsign replaces the brand on the big line; the brand moves to the
     // bottom line together with the version.
     gSprite.setTextColor(COL_GOLD, COL_BG);
-    gSprite.drawString(gCallsign, 160, 46, FONT_LARGE);
+    drawCallsignText(gCallsign.c_str(), 160, 46);
     if(gGreeting)
     {
       gSprite.setTextColor(COL_ACC, COL_BG);
-      gSprite.drawString("WELCOME", 160, 78, FONT_SMALL);
+      gSprite.drawString("WELCOME", 160, 76, FONT_SMALL);
     }
     gSprite.setTextColor(COL_MUTED, COL_BG);
-    gSprite.drawString("github.com/GNBD/ats-mini-dualboot", 160, 104, FONT_TINY);
+    gSprite.drawString("github.com/GNBD/ats-mini-dualboot", 160, 102, FONT_TINY);
     {
       char slotLine[40];
       snprintf(slotLine, sizeof(slotLine), "Current slot: %s", gBootSlot);
       gSprite.setTextColor(COL_GOLD, COL_BG);
-      gSprite.drawString(slotLine, 160, 126, FONT_SMALL);
+      gSprite.drawString(slotLine, 160, 124, FONT_SMALL);
     }
     gSprite.setTextColor(COL_MUTED, COL_BG);
-    gSprite.drawString("DBFM v" RECOVERY_VERSION " (DES)", 160, 150, FONT_TINY);
+    gSprite.drawString("DBFM v" RECOVERY_VERSION " (DES)", 160, 148, FONT_TINY);
   }
   else
   {
     gSprite.setTextColor(COL_GOLD, COL_BG);
-    gSprite.drawString("DBFM", 160, 50, FONT_LARGE);
+    drawBrandLogo("DBFM", 160, 50);
     gSprite.setTextColor(COL_MUTED, COL_BG);
     gSprite.drawString("github.com/GNBD/ats-mini-dualboot", 160, 100, FONT_TINY);
     {
@@ -352,9 +363,12 @@ void setup()
   if(!encoderPressed)
   {
     Serial.printf("step: no encoder -> boot %s\n", gBootSlot);
-    delay(300);
-    if(gBootIsApp1) bootToApp1();
-    else bootToApp0();
+    drawBootStartSplash(gBootIsApp1);
+    bootSpinStart();
+    delay(450);
+    bool booted = gBootIsApp1 ? bootToApp1() : bootToApp0();
+    bootSpinStop();                         // only reached when boot failed
+    if(booted) return;
   }
 
   Serial.println("step: encoder held -> recovery menu");

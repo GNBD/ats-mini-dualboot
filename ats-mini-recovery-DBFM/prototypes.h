@@ -109,6 +109,10 @@ static bool firmwareConfirmModal(const String &title, const String &name,
 static bool downloadOneFromUrls(String &outName, int targetSlot);
 static int downloadAllFromUrls();
 static void runFirmwareUpdate();
+static bool ghDisclaimer();
+static void ghRunHub(int targetSlot, const String &prefRepo = String());
+static bool ghCheckForUpdate(bool isApp1);
+static void ghSetUpd(int state, const char *desc);
 static void runDbfmOta();
 static void drawEraseList(const EraseList &list, const bool *checked, int selected);
 static void drawResetProgress(const char *label, int percent, int overall);
@@ -180,7 +184,13 @@ static void runBackupExport();
 static void runBackupImport();
 static void runBackupMenu();
 static void batteryTick();
+static bool otaUiTick();
 static void drawHeader(const char *title, const char *right);
 static bool setBootSlot(int targetSlot);
 static void runAbout();
 static void runWifiMenu();
+
+// Engineering mode (18_eng.h). Declared here because Settings dispatches into
+// it from 05_menus.h, which is compiled before that section.
+static void runEngineering();
+static void applyEngCpuBoot();

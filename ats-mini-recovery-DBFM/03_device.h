@@ -12,9 +12,12 @@ static void applyTxPower()
 }
 
 // miniradio signal-strength bars: 3/5/7/9 px high, RSSI thresholds.
+static uint32_t gNetDrawnAt = 0;
+static bool gNetVisible = false;
+
 static void drawNetIcon()
 {
-  gSprite.fillRect(232, 2, 34, 16, COL_BG);
+  gSprite.fillRect(232, 2, 16, 16, COL_BG);
 
   int bars = 0;
   uint16_t color = COL_DIM;
@@ -31,7 +34,7 @@ static void drawNetIcon()
   else if(WiFi.status() == WL_CONNECTED)
   {
     int rssi = WiFi.RSSI();
-    bars = (rssi >= -55) ? 4 : (rssi >= -65) ? 3 : (rssi >= -75) ? 2 : 1;
+    bars = (rssi >= -65) ? 4 : (rssi >= -70) ? 3 : (rssi >= -80) ? 2 : 1;
     color = (bars >= 3) ? COL_OK : COL_GOLD;
   }
   else
@@ -43,6 +46,7 @@ static void drawNetIcon()
   static const uint8_t heights[4] = {3, 5, 7, 9};
   for(int i = 0; i < bars; i++)
     gSprite.fillRect(235 + i * 3, 14 - heights[i], 2, heights[i], color);
+  gNetDrawnAt = millis();
 }
 
 // Battery voltage on GPIO4 (VBAT_MON). Same maths as the main firmware
@@ -68,7 +72,7 @@ static void drawBattery(int rightX)
   gSprite.fillRect(248, 3, 74, 14, COL_BG);
 
   float v = readBatteryVolts();
-  uint16_t col = (v >= 3.80f) ? COL_OK : ((v >= 3.50f) ? COL_GOLD : COL_WARN);
+  uint16_t col = (v >= 3.75f) ? COL_OK : ((v >= 3.55f) ? COL_GOLD : COL_WARN);
   char buf[8];
   snprintf(buf, sizeof(buf), "%.2fV", v);
 
@@ -78,7 +82,7 @@ static void drawBattery(int rightX)
   gSprite.drawString(buf, rightX - 4, 6, FONT_TINY);
   gSprite.setTextDatum(TL_DATUM);
 
-  int pct = (int)((v - 3.30f) * 100.0f / 0.90f);
+  int pct = (int)((v - 3.50f) * 100.0f / 0.50f);
   if(pct < 0) pct = 0;
   if(pct > 100) pct = 100;
 
@@ -92,14 +96,32 @@ static void drawBattery(int rightX)
   gBattValid = true;
 }
 
-// The header voltage refreshes once a second. Skipped while a flash job owns
-// the sprite.
+// Header status refresh: voltage once a second, signal bars every second
+// (160 ms while connecting so the animation runs). One sprite push for both.
 static void batteryTick()
 {
-  if(!gBattValid || gFlashBusy || gUiQuiet || gBattHidden) return;
-  if(millis() - gBattDrawnAt < 1000) return;
-  drawBattery(gBattRightX);
-  gSprite.pushSprite(0, 0);
+  // A web/OTA flash is painted from here so that only this (UI) task writes
+  // to the sprite while the flash runs in the background.
+  if(gFlashBusy)
+  {
+    otaUiTick();
+    return;
+  }
+  if(gUiQuiet) return;
+
+  bool dirty = false;
+  if(gNetVisible && (millis() - gNetDrawnAt) >= (gWifiConnecting ? 160u : 1000u))
+  {
+    drawNetIcon();
+    dirty = true;
+  }
+  if(gBattValid && !gBattHidden && (millis() - gBattDrawnAt) >= 1000)
+  {
+    drawBattery(gBattRightX);
+    dirty = true;
+  }
+  if(dirty)
+    tft.pushImage(0, 0, SCR_W, 20, (const uint16_t *)gSprite.getBuffer());
 }
 
 // Defined early because the top bar shows the callsign instead of DBFM.
@@ -127,6 +149,7 @@ static void drawTopBar(const char *title = nullptr, bool showBattery = true)
   }
 
   drawNetIcon();
+  gNetVisible = true;
   gBattHidden = !showBattery;
   if(showBattery) drawBattery(286);
   gSprite.fillRect(0, 19, SCR_W, 1, COL_LINE);
@@ -269,6 +292,33 @@ static void saveFwMeta(uint8_t slot, const String &file, const String &ver)
   prefs.end();
 }
 
+// GitHub provenance of a slot: repository path and release tag. Written only
+// when the GitHub hub completed a flash, so Local/Network installs leave both
+// keys empty and the boot-menu Update Check reports "no GitHub source".
+static void saveFwTag(uint8_t slot, const String &repo, const String &tag)
+{
+  if(!prefs.begin("fwmeta", false, STORAGE_PARTITION)) return;
+  prefs.putString(slot ? "s1" : "s0", repo);
+  prefs.putString(slot ? "g1" : "g0", tag);
+  prefs.end();
+}
+
+static String loadFwRepo(uint8_t slot)
+{
+  if(!prefs.begin("fwmeta", true, STORAGE_PARTITION)) return "";
+  String v = prefs.getString(slot ? "s1" : "s0", "");
+  prefs.end();
+  return v;
+}
+
+static String loadFwTag(uint8_t slot)
+{
+  if(!prefs.begin("fwmeta", true, STORAGE_PARTITION)) return "";
+  String v = prefs.getString(slot ? "g1" : "g0", "");
+  prefs.end();
+  return v;
+}
+
 static bool wifiConnectBlocking(const String &ssid, const String &pass, uint32_t timeoutMs)
 {
   WiFi.mode(WIFI_STA);
@@ -378,6 +428,10 @@ static void saveGreeting(bool v)
 
 static bool gBootMenuAlways = false;
 
+// Engineering gate (see 18_eng.h). Recomputed whenever the callsign changes,
+// so the keyword takes effect without a reboot to close the gate.
+static bool gEngMode = false;
+
 static bool loadBootMenuAlways()
 {
   if(!prefs.begin("uicfg", true, STORAGE_PARTITION)) return false;
@@ -398,6 +452,18 @@ static void loadUiIdentity()
   gCallsign = loadCallsign();
   gGreeting = loadGreeting();
   gBootMenuAlways = loadBootMenuAlways();
+  gEngMode = (gCallsign.indexOf(ENG_KEYWORD) >= 0);
+
+  // Engineering extras keep their values when the gate closes; only the gate
+  // and the boot CPU override are gated.
+  if(prefs.begin("engcfg", true, STORAGE_PARTITION))
+  {
+    gEngEncReverse = prefs.getBool("enc", false);
+    gEngEncAccel = prefs.getBool("acc", true);
+    gEngBootWaitMs = prefs.getInt("wait", 5000);
+    prefs.end();
+  }
+  if(gEngBootWaitMs < 1000 || gEngBootWaitMs > 30000) gEngBootWaitMs = 5000;
 }
 
 // Only printable ASCII is accepted, so a non-Latin (CJK/Cyrillic) paste can

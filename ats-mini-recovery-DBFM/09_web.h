@@ -327,7 +327,7 @@ static void handleRoot()
     "<option value='1'>Upload &amp; flash to App1</option>"
     "</select>"
     "<button class='btn' id='ubtn' data-act='upload'>Upload</button></div>");
-  html += F("<div class='card' id='netcard' style='display:none'><h2>NET Update</h2>"
+  html += F("<div class='card' id='netcard'><h2>NET Update</h2>"
     "<select id='nslot'>"
     "<option value='0'>App0</option>"
     "<option value='1'>App1</option>"
@@ -565,6 +565,8 @@ static void handleRoot()
     "$('mbox').onclick=function(e){if(e.target===this)askClose();};"
     "document.addEventListener('keydown',"
     "function(e){if(e.key==='Escape')askClose();});"
+    "var q=new URLSearchParams(location.search);if(q.get('tab'))show(q.get('tab'));"
+    "loadNet();"
     "</script>");
 
   html += F("</div></body></html>");
@@ -840,6 +842,7 @@ static void flashTask(void *arg)
   int slot = job->slot;
   delete job;
 
+  gWebNet = false;
   flashSetProgress(0, "Starting...");
   gUiQuiet = true;
   bool ok = flashFirmware(name, slot);
@@ -857,16 +860,17 @@ static void flashTask(void *arg)
   else if(ok) flashSetProgress(101, "Booting...");
   else if(pct != 102) flashSetProgress(102, "Flash failed");
 
-  gUiRefresh = true;
-  gWebFlash = false;
-
   if(ok)
   {
-     gSprite.pushSprite(0, 0);
+    // Keep the UI task frozen on the final OTA frame until the reboot.
+    otaUiSet(100, "Booting...", nullptr);
     delay(2500);   // let the browser read "Booting..." before the socket drops
     ESP.restart();
   }
 
+  delay(2500);     // show the failed frame on the device before the menu returns
+  gUiRefresh = true;
+  gWebFlash = false;
   gFlashBusy = false;
   vTaskDelete(NULL);
 }
@@ -896,7 +900,9 @@ static void handleFlash()
 
   gFlashBusy = true;
   gWebFlash = true;
+  gWebNet = false;
   flashSetProgress(0, "Starting...");
+  otaUiSet(0, "Starting...", nullptr);
 
   if(xTaskCreate(flashTask, "flashui", 8192, job, 1, nullptr) != pdPASS)
   {
@@ -938,11 +944,11 @@ static void netFlashTask(void *arg)
   int slot = job->slot;
   delete job;
 
+  gWebNet = true;
   flashSetProgress(0, "Downloading...");
   gUiQuiet = true;
   String fname = urlToFileName(url);
   bool ok = downloadToFile(url, fname);
-  if(ok) flashSetProgress(55, "Flashing...");
   if(ok) ok = flashFirmware(fname, slot);
   gUiQuiet = false;
 
@@ -958,14 +964,16 @@ static void netFlashTask(void *arg)
   else if(!ok && pct < 100) flashSetProgress(102, "Download failed");
   else if(!ok) flashSetProgress(102, "Flash failed");
 
-  gUiRefresh = true;
-  gWebFlash = false;
   if(ok)
   {
-    gSprite.pushSprite(0, 0);
+    otaUiSet(100, "Booting...", nullptr);
     delay(2500);
     ESP.restart();
   }
+
+  delay(2500);     // show the failed frame on the device before the menu returns
+  gUiRefresh = true;
+  gWebFlash = false;
   gFlashBusy = false;
   vTaskDelete(NULL);
 }
@@ -1001,7 +1009,9 @@ static void handleNetFlash()
 
   gFlashBusy = true;
   gWebFlash = true;
+  gWebNet = true;
   flashSetProgress(0, "Starting...");
+  otaUiSet(0, "Downloading...", nullptr);
   if(xTaskCreate(netFlashTask, "netflash", 8192, job, 1, nullptr) != pdPASS)
   {
     delete job;

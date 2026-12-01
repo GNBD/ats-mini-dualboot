@@ -6,6 +6,77 @@
 // Drawing
 // ---------------------------------------------------------------------------
 
+// FreeSansBoldOblique is the bold italic face used for the brand wordmark and
+// the callsign splash.
+static const lgfx::IFont *gLogoFont = &lgfx::fonts::FreeSansBoldOblique24pt7b;
+
+// Brand logo: wordmark + vector chip icon (no bitmap asset).
+static void drawBrandLogo(const char *word, int cx, int cy)
+{
+  int tw = gSprite.textWidth(word, gLogoFont);
+  int th = gSprite.fontHeight(gLogoFont);
+  const int chip = 24, gap = 8;
+  int total = tw + gap + chip;
+  int x = cx - total / 2;
+  int y = cy - th / 2 + 2;
+
+  auto prevDatum = gSprite.getTextDatum();
+  gSprite.setTextDatum(TL_DATUM);
+  gSprite.setTextColor(COL_TEXT, COL_BG);
+  gSprite.drawString(word, x, y, gLogoFont);
+
+  int ix = x + tw + gap;
+  int iy = cy - chip / 2;
+  gSprite.drawRoundRect(ix, iy, chip, chip, 3, COL_TEXT);
+  gSprite.drawRoundRect(ix + 2, iy + 2, chip - 4, chip - 4, 2, COL_TEXT);
+  for(int i = 0; i < 3; i++)
+  {
+    int py = iy + 5 + i * 7;
+    gSprite.drawFastHLine(ix - 5, py, 5, COL_TEXT);
+    gSprite.drawFastHLine(ix + chip, py, 5, COL_TEXT);
+    int px = ix + 5 + i * 7;
+    gSprite.drawFastVLine(px, iy - 5, 5, COL_TEXT);
+    gSprite.drawFastVLine(px, iy + chip, 5, COL_TEXT);
+  }
+
+  gSprite.setTextDatum(prevDatum);
+}
+
+// Callsign in the same bold italic face; falls back to the large UI font when
+// the text would not fit across the screen. Always white, like the wordmark.
+static void drawCallsignText(const char *text, int cx, int cy)
+{
+  if(!text || !*text) return;
+  int w = gSprite.textWidth(text, gLogoFont);
+  int h = gSprite.fontHeight(gLogoFont);
+  auto prevDatum = gSprite.getTextDatum();
+  gSprite.setTextDatum(TL_DATUM);
+  gSprite.setTextColor(COL_TEXT, COL_BG);
+  if(w > 300)
+  {
+    int lw = gSprite.textWidth(text, FONT_LARGE);
+    gSprite.drawString(text, cx - lw / 2, cy - 6, FONT_LARGE);
+  }
+  else
+  {
+    gSprite.drawString(text, cx - w / 2, cy - h / 2, gLogoFont);
+  }
+  gSprite.setTextDatum(prevDatum);
+}
+
+// Shown between the encoder check and the app boot: DBFM brand + target slot,
+// with the spinning arc from the MFL start splash.
+static void drawBootStartSplash(bool app1)
+{
+  gSprite.fillScreen(COL_BG);
+  drawBrandLogo("DBFM", 160, 50);
+  gSprite.setTextDatum(TC_DATUM);
+  gSprite.setTextColor(COL_ACC, COL_BG);
+  gSprite.drawString(app1 ? "App1" : "App0", 160, 98, FONT_SMALL);
+  gSprite.setTextDatum(TL_DATUM);
+  gSprite.pushSprite(0, 0);
+}
+
 static void menuSlotInfo(int index, String &name, String &ver, bool &present)
 {
   const esp_partition_t *p = esp_partition_find_first(
@@ -364,6 +435,7 @@ static void runCallsign()
   gGreeting = greet;
   saveCallsign(value);
   saveGreeting(greet);
+  gEngMode = (gCallsign.indexOf(ENG_KEYWORD) >= 0);
 }
 
 static void runAbout();
@@ -405,7 +477,11 @@ static void runSettingsMenu()
         saveBootMenuAlways(gBootMenuAlways);
         uiToast(gBootMenuAlways ? "Boot menu always: ON" : "Boot menu always: OFF");
       }
-      else runAbout();
+      else
+      {
+        if(gEngMode) runEngineering();
+        else runAbout();
+      }
 
       drawSettingsMenu(selected);
     }
@@ -443,6 +519,186 @@ static void drawUpdateProgress(int percent, const char *status, const char *deta
   gSprite.setTextDatum(TL_DATUM);
 
   drawNetIcon();
+  gSprite.pushSprite(0, 0);
+}
+
+// ---------------------------------------------------------------------------
+// OTA download / verify / flash screen (step installer).
+// step: 0 download, 1 verify, 2 flash, 3 boot; 4 = all done
+// failStep: -1 none, otherwise the step that failed
+// ---------------------------------------------------------------------------
+struct OtaUiState
+{
+  int step;
+  int failStep;
+  const char *target;
+  uint32_t got;
+  uint32_t total;
+  uint32_t bps;
+};
+
+static OtaUiState gOta = {0, -1, "", 0, 0, 0};
+
+static void otaFmtBytes(uint32_t n, char *out, size_t len)
+{
+  if(n >= 1048576u)
+    snprintf(out, len, "%u.%02u MB", (unsigned)(n / 1048576u),
+             (unsigned)((n % 1048576u) * 100u / 1048576u));
+  else if(n >= 1024u)
+    snprintf(out, len, "%u.%01u KB", (unsigned)(n / 1024u),
+             (unsigned)((n % 1024u) * 10u / 1024u));
+  else
+    snprintf(out, len, "%u B", (unsigned)n);
+}
+
+static void otaFmtSpeed(uint32_t n, char *out, size_t len)
+{
+  if(n >= 1048576u)
+    snprintf(out, len, "%u.%01u MB/s", (unsigned)(n / 1048576u),
+             (unsigned)((n % 1048576u) * 10u / 1048576u));
+  else if(n >= 1024u)
+    snprintf(out, len, "%u KB/s", (unsigned)(n / 1024u));
+  else
+    snprintf(out, len, "%u B/s", (unsigned)n);
+}
+
+static void drawOtaProgress(int percent, const char *status, const char *detail)
+{
+  gSprite.fillScreen(COL_BG);
+  drawTopBar("SOFTWARE UPDATE", false);
+
+  const bool failed = gOta.failStep >= 0;
+  const bool done = (gOta.step >= 4);
+  const uint16_t phaseCol = failed ? COL_WARN : (done ? COL_OK : COL_GOLD);
+
+  gSprite.setTextDatum(TL_DATUM);
+  gSprite.setTextColor(phaseCol, COL_BG);
+  gSprite.drawString(status, 12, 25, FONT_SMALL);
+
+  char pct[8];
+  snprintf(pct, sizeof(pct), "%d%%", percent);
+  gSprite.setTextDatum(TR_DATUM);
+  gSprite.drawString(pct, 308, 25, FONT_SMALL);
+  gSprite.setTextDatum(TL_DATUM);
+
+  if(detail && *detail)
+  {
+    String d = detail;
+    while(d.length() > 4 && gSprite.textWidth(d.c_str(), FONT_TINY) > 296)
+      d.remove(d.length() - 1);
+    gSprite.setTextColor(COL_TEXT, COL_BG);
+    gSprite.drawString(d.c_str(), 12, 41, FONT_TINY);
+  }
+
+  const int bx = 12, by = 54, bw = 296, bh = 10;
+  gSprite.fillRoundRect(bx, by, bw, bh, bh / 2, COL_TRACK);
+  gSprite.drawRoundRect(bx, by, bw, bh, bh / 2, COL_LINE);
+  int fw = (bw - 6) * percent / 100;
+  if(fw > 0)
+    gSprite.fillRoundRect(bx + 3, by + 3, fw, bh - 6, (bh - 6) / 2,
+                          failed ? COL_WARN : COL_ACC);
+
+  char got[16], total[16], spd[16];
+  otaFmtBytes(gOta.got, got, sizeof(got));
+  otaFmtBytes(gOta.total, total, sizeof(total));
+  otaFmtSpeed(gOta.bps, spd, sizeof(spd));
+
+  gSprite.setTextColor(COL_MUTED, COL_BG);
+  if(gOta.step == 1)
+    gSprite.drawString("SHA-256", 12, 71, FONT_TINY);
+  else
+    gSprite.drawString((String(got) + " / " + total).c_str(), 12, 71, FONT_TINY);
+  gSprite.setTextDatum(TR_DATUM);
+  if(gOta.step == 1)
+    gSprite.drawString("checking", 308, 71, FONT_TINY);
+  else if(gOta.step == 2)
+    gSprite.drawString("write", 308, 71, FONT_TINY);
+  else
+    gSprite.drawString(spd, 308, 71, FONT_TINY);
+  gSprite.setTextDatum(TL_DATUM);
+
+  static const char *const labels[4] = {"DOWNLOAD", "VERIFY", "FLASH", "BOOT"};
+  const int gap = 5;
+  const int cw = (296 - gap * 3) / 4;
+  int x = 12;
+  for(int i = 0; i < 4; i++)
+  {
+    int st;
+    if(gOta.failStep == i) st = 3;
+    else if(done || i < gOta.step) st = 2;
+    else if(i == gOta.step) st = 1;
+    else st = 0;
+
+    uint16_t bg = (st == 1) ? COL_ACC : (st == 2) ? COL_OK : (st == 3) ? COL_WARN : COL_PANEL;
+    uint16_t fg = (st == 0) ? COL_MUTED : COL_BG;
+    uint16_t out = (st == 0) ? COL_LINE : bg;
+    gSprite.fillRoundRect(x, 84, cw, 17, 4, bg);
+    gSprite.drawRoundRect(x, 84, cw, 17, 4, out);
+    gSprite.setTextDatum(TC_DATUM);
+    gSprite.setTextColor(fg, bg);
+    gSprite.drawString(labels[i], x + cw / 2, 86, FONT_TINY);
+    gSprite.setTextDatum(TL_DATUM);
+    x += cw + gap;
+  }
+
+  gSprite.fillRoundRect(12, 106, 296, 34, 6, COL_PANEL);
+  gSprite.drawRoundRect(12, 106, 296, 34, 6, COL_LINE);
+  gSprite.setTextColor(COL_MUTED, COL_PANEL);
+  gSprite.drawString("TARGET", 20, 113, FONT_TINY);
+  gSprite.setTextColor(COL_TEXT, COL_PANEL);
+  gSprite.drawString((gOta.target && *gOta.target) ? gOta.target : "-", 68, 113, FONT_TINY);
+
+  const char *key = "SIZE";
+  char val[24] = "";
+  const char *right = "";
+  if(gOta.step == 1)
+  {
+    key = "IMAGE";
+    snprintf(val, sizeof(val), "SHA-256");
+    right = "verify";
+  }
+  else if(gOta.step == 2)
+  {
+    key = "WRITTEN";
+    snprintf(val, sizeof(val), "%s", got);
+    right = "verify at end";
+  }
+  else if(gOta.step >= 4)
+  {
+    key = "STATUS";
+    snprintf(val, sizeof(val), "complete");
+    right = "OK";
+  }
+  else
+  {
+    snprintf(val, sizeof(val), "%s", total);
+    right = spd;
+  }
+  gSprite.setTextColor(COL_MUTED, COL_PANEL);
+  gSprite.drawString(key, 20, 128, FONT_TINY);
+  gSprite.setTextColor(COL_TEXT, COL_PANEL);
+  gSprite.drawString(val, 68, 128, FONT_TINY);
+  gSprite.setTextDatum(TR_DATUM);
+  gSprite.setTextColor(COL_MUTED, COL_PANEL);
+  gSprite.drawString(right, 300, 128, FONT_TINY);
+  gSprite.setTextDatum(TL_DATUM);
+
+  gSprite.fillRect(0, 146, SCR_W, 1, COL_LINE);
+  gSprite.setTextColor(COL_WARN, COL_BG);
+  gSprite.drawString("Do not power off", 8, 154, FONT_TINY);
+  gSprite.setTextDatum(TL_DATUM);
+  gSprite.pushSprite(0, 0);
+}
+
+// DBFM splash background + brand mark + CONNECTING...
+static void drawConnectSplash()
+{
+  gSprite.fillScreen(COL_BG);
+  drawBrandLogo("DBFM", 160, 50);
+  gSprite.setTextDatum(TC_DATUM);
+  gSprite.setTextColor(COL_MUTED, COL_BG);
+  gSprite.drawString("CONNECTING...", 160, 106, FONT_SMALL);
+  gSprite.setTextDatum(TL_DATUM);
   gSprite.pushSprite(0, 0);
 }
 

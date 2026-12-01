@@ -48,6 +48,11 @@ static int16_t accelEncoderCount = 0;
 // accel=true: menus (main feel). accel=false: keyboard (raw steps).
 static int8_t readEncoder(bool accel = true)
 {
+  if(gFlashBusy)
+  {
+    otaUiTick();
+    return 0;
+  }
   int16_t detents = (int16_t)encoder_get_delta();
   int8_t step = (detents > 0) ? 1 : -1;
   for(int16_t i = 0; i < abs((int)detents); i++)
@@ -57,11 +62,12 @@ static int8_t readEncoder(bool accel = true)
     accelEncoderCount += accelerateEncoder(step);
   }
 
-  int16_t c = accel ? accelEncoderCount : rawEncoderCount;
+  int16_t c = (accel && gEngEncAccel) ? accelEncoderCount : rawEncoderCount;
   rawEncoderCount = 0;
   accelEncoderCount = 0;
   if(c > 127) c = 127;
   if(c < -127) c = -127;
+  if(gEngEncReverse) c = -c;
   return (int8_t)c;
 }
 
@@ -127,6 +133,7 @@ static void holdRingDraw(float p)
 static BtnEvent readButtonEvent()
 {
   batteryTick();
+  if(gFlashBusy) return BTN_NONE;
 
   if(digitalRead(ENCODER_PUSH_BUTTON) != LOW)
   {
@@ -177,6 +184,7 @@ static void batteryTick();
 static uint32_t readButton()
 {
   batteryTick();
+  if(gFlashBusy) return 0;
 
   if(digitalRead(ENCODER_PUSH_BUTTON) != LOW)
   {

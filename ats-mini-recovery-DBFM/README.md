@@ -1,6 +1,6 @@
 # DBFM — DualBoot Firmware Manager
 
-**v4.3.5 (DES)** · ESP32-S3 **N16R8** · SI4732 receiver
+**v4.3.6 (DES)** · ESP32-S3 **N16R8** · SI4732 receiver
 
 ### [One-click web flasher](https://gnbd.github.io/ats-mini-dualboot/install.html) · [원클릭 웹 플래셔](https://gnbd.github.io/ats-mini-dualboot/install.html)
 
@@ -33,10 +33,21 @@ Power on
 - **Firmware identity** — each slot shows its real firmware name, version and
   ACTIVE/STANDBY/EMPTY state.
 - **App slot info** — Default boot / Hold mode / Info (build date, IDF, slot
-  size, source file name and install time when recorded by an internal OTA).
-- **OTA updates** — local file or network URL. Network entries are listed by
-  file name, then a confirmation modal shows the name, expected size, target
-  slot and the full (scrolling) source URL before download and flash.
+  size, source file name and install time when recorded by an internal OTA) /
+  Update (GitHub release check for the slot).
+- **OTA updates** — local file, network URL or **GitHub**. Network entries are
+  listed by file name, then a confirmation modal shows the name, expected
+  size, target slot and the full (scrolling) source URL before download and
+  flash.
+- **GitHub hub** — `OTA → GitHub` opens a consent notice, then a server-fed
+  repository list, its releases and the `.bin` assets of one release. The file
+  is downloaded from GitHub's own release CDN (nothing is re-hosted here),
+  SHA-256 verified, then flashed like any other source. The release tag is
+  recorded per slot. Releases and `.bin` lists come from the Atom feed and the
+  release page, not the REST API, so browsing never hits GitHub's 60/h limit;
+  only the Update Check below makes one API call.
+- **Update check** — the boot menu's `Update` tile compares the tag recorded
+  for the slot with the repository's latest release and offers to open the hub.
 - **DBFM OTA** — download the latest `DBFMupdater.bin` from GitHub and
   install it into **app0** to update the recovery. A large **DO NOT POWER OFF**
   warning explains that app0 is erased before the transfer starts. app1 and the
@@ -46,6 +57,15 @@ Power on
   countdown and keeps the manager open.
 - **Partition tools** — info, canonical repair, app0/app1 resize (only when both
   slots are empty).
+- **Engineering mode** (experimental) — add `eng!!` to the callsign and
+  `Settings → About` opens a left-tab diagnostic console instead: chip/heap/
+  PSRAM readouts, runtime CPU clock and boot override, full partition control
+  (erase, backup, write from `.bin`, otadata, boot slot, raw flash dump/erase/
+  write by address), NVS browser/editor, live input and battery diagnostics,
+  display tests, network info/scan/latency, firmware/storage info, and system
+  experiments (boot wait, encoder direction/acceleration, rotation test, panic
+  and watchdog tests, LittleFS/NVS format). Destructive actions always ask
+  first.
 - **Storage tools** — LittleFS file manager, settings backup/restore.
 - **WiFi app** — OFF / AP / CONNECT / SCAN, RSSI and lock indicators.
 - **Web UI** — status, firmware upload, files, network and system pages.
@@ -95,36 +115,37 @@ Full install:
 | `ats-mini-bootloader-v4.bin` | `0x0` |
 | `ats-mini-partitions-v4.bin` | `0x8000` |
 | `boot_app0.bin` | `0xE000` |
-| `ats-mini-recovery-4.3.5.bin` | `0x860000` |
+| `ats-mini-recovery-4.3.6.bin` | `0x860000` |
 
 ```sh
 uvx --from esptool esptool.py --chip esp32s3 --port COM7 --baud 460800 \
   write-flash 0x0 ats-mini-bootloader-v4.bin \
               0x8000 ats-mini-partitions-v4.bin \
               0xE000 boot_app0.bin \
-              0x860000 ats-mini-recovery-4.3.5.bin
+              0x860000 ats-mini-recovery-4.3.6.bin
 ```
 
 Recovery-only update (bootloader and partition table unchanged):
 
 ```sh
 uvx --from esptool esptool.py --chip esp32s3 --port COM7 --baud 460800 \
-  write-flash 0x860000 ats-mini-recovery-4.3.5.bin
+  write-flash 0x860000 ats-mini-recovery-4.3.6.bin
 ```
 
 ### Apps and updates
 
 - app0: `0x010000`, app1: `0x390000`, 3.5MB each.
 - Use an **ESP32-S3 OTA app image**, not a merged/full-flash image.
-- From DBFM: `OTA → source → slot → firmware`; network sources download and
-  flash automatically.
+- From DBFM: `OTA → source → slot → firmware`; network and GitHub sources
+  download and flash automatically.
 - From the web UI: **Firmware → Upload**; choose “Save to storage”, “flash to
   App0” or “flash to App1”.
 - From esptool: write `app0.bin` to `0x10000` or `app1.bin` to `0x390000`.
 
 Internal OTA records the source file name and install time per slot. Info shows
 those values only when the recorded firmware version matches the current slot;
-external esptool flashes show `-`.
+external esptool flashes show `-`. A GitHub flash additionally records the
+release tag in the `TAG` row.
 
 ### Web UI
 
@@ -206,13 +227,16 @@ See `NOTICE`, `LICENSE`, and `LICENSES/`.
 - **DES 설정 격리** — app0/app1이 같은 `settings` 라벨을 쓰지만 실제 NVS
   주소(`0xF9D000` / `0xFBD000`)가 달라 설정이 섞이지 않음
 - **펌웨어 정보** — 슬롯별 실제 펌웨어 이름·버전·ACTIVE/STANDBY/EMPTY
-- **슬롯 Info** — 빌드 날짜, IDF, 슬롯 크기, 내부 OTA로 기록된 파일명·설치 시각
-- **OTA** — 로컬 파일 또는 네트워크 URL. 네트워크 목록은 파일명으로 표시되고, 선택 시 파일명·예상 크기·대상 슬롯·전체 소스 URL(길면 스크롤)을 보여주는 확인 모달이 뜼 다음 다운로드·플래시합니다
+- **슬롯 Info** — 빌드 날짜, IDF, 슬롯 크기, 내부 OTA로 기록된 파일명·설치 시각, GitHub 릴리스 태그
+- **OTA** — 로컬 파일, 네트워크 URL, **GitHub**. 네트워크 목록은 파일명으로 표시되고, 선택 시 파일명·예상 크기·대상 슬롯·전체 소스 URL(길면 스크롤)을 보여주는 확인 모달이 뜬 다음 다운로드·플래시합니다
+- **GitHub 허브** — `OTA → GitHub`에서 동의 화면 후 서버가 제공하는 저장소 목록 → 릴리스 → `.bin` 목록으로 진입합니다. 파일은 GitHub 릴리스 CDN에서 직접 내려받고(재호스팅 없음) SHA-256 검증 후 플래시하며, 릴리스 태그를 슬롯별로 기록합니다. 릴리스·`.bin` 목록은 REST API가 아니라 Atom 피드와 릴리스 페이지에서 읽으므로 탐색 중 GitHub의 시간당 60회 제한에 걸리지 않습니다(Update Check만 API 1회 호출)
+- **Update Check** — 부트 메뉴의 `Update` 타일이 슬롯에 기록된 태그를 저장소의 최신 릴리스와 비교하고, 업데이트가 있으면 허브로 바로 들어갑니다
 - **DBFM OTA** — 최신 `DBFMupdater.bin`을 내려받아 **app0**에 설치하고 리커버리를 갱신합니다. 시작 전 큰 경고 모달에서 app0 펌웨어가 삭제된다는 점과 전원을 끄지 말라는 주의사항을 표시합니다. app1과 실행 중인 리커버리는 그대로 두어집니다.
 - **Boot menu always** — 스플래시 생략, 마지막 슬롯 자동 포커스, 5초 무입력 시
   자동 부팅. 엔코더 조작 시 카운트 취소 후 메뉴 유지
 - **Partition** — 정보, 정본 복구, app0/app1 크기 조정(양 슬롯이 빌 때만)
 - **저장소** — LittleFS 파일 관리, 설정 백업/복원
+- **엔지니어링 모드**(실험) — 콜사인에 `eng!!`를 넣으면 `Settings → About`이 좌측 탭 진단 콘솔로 바뀝니다. 칩/힙/PSRAM 표시, 런타임 CPU 클럭과 부팅 오버라이드, 파티션 전체 제어(삭제·백업·`.bin` 쓰기·otadata·부팅 슬롯·주소 지정 raw flash 덤프/삭제/쓰기), NVS 조회/편집, 입력·배터리 실시간 진단, 화면 테스트, 네트워크 정보/스캔/지연, 펌웨어·저장소 정보, 시스템 실험(부팅 대기시간, 엔코더 방향/가속, 회전 테스트, panic/WDT 테스트, LittleFS/NVS 포맷). 파괴적 동작은 확인 모달을 거칩니다. 키워드를 지우면 진입만 닫히고 저장값은 남습니다
 - **WiFi** — OFF / AP / CONNECT / SCAN, RSSI·잠금 표시
 - **웹 UI** — 상태, 펌웨어 업로드, 파일, 네트워크, 시스템
 - **스크린샷** — 리커버리 웹서버 실행 중 `/shot.png`, `/shot.ppm`
@@ -247,21 +271,21 @@ uvx --from esptool esptool.py --chip esp32s3 --port COM7 --baud 921600 \
 | `ats-mini-bootloader-v4.bin` | `0x0` |
 | `ats-mini-partitions-v4.bin` | `0x8000` |
 | `boot_app0.bin` | `0xE000` |
-| `ats-mini-recovery-4.3.5.bin` | `0x860000` |
+| `ats-mini-recovery-4.3.6.bin` | `0x860000` |
 
 ```sh
 uvx --from esptool esptool.py --chip esp32s3 --port COM7 --baud 460800 \
   write-flash 0x0 ats-mini-bootloader-v4.bin \
               0x8000 ats-mini-partitions-v4.bin \
               0xE000 boot_app0.bin \
-              0x860000 ats-mini-recovery-4.3.5.bin
+              0x860000 ats-mini-recovery-4.3.6.bin
 ```
 
 리커버리만 갱신:
 
 ```sh
 uvx --from esptool esptool.py --chip esp32s3 --port COM7 --baud 460800 \
-  write-flash 0x860000 ats-mini-recovery-4.3.5.bin
+  write-flash 0x860000 ats-mini-recovery-4.3.6.bin
 ```
 
 ### 앱 슬롯
@@ -269,11 +293,13 @@ uvx --from esptool esptool.py --chip esp32s3 --port COM7 --baud 460800 \
 - app0 `0x010000`, app1 `0x390000`, 각 3.5MB
 - **ESP32-S3 OTA 앱 이미지**만 사용하세요. merged/full-flash 이미지는 금지입니다.
 - DBFM: `OTA → 소스 → 슬롯 → 펌웨어` 순서로 선택하면 자동 플래시됩니다.
+  (소스가 GitHub면 동의 화면 → 저장소 → 릴리스 → `.bin` 순으로 진행합니다)
 - 웹: **Firmware → Upload**에서 저장/App0/App1 플래시를 선택합니다.
 - esptool: `app0.bin`은 `0x10000`, `app1.bin`은 `0x390000`에 기록합니다.
 
 내부 OTA로 플래시한 경우에만 파일명·설치 시각이 기록됩니다. 현재 슬롯의
-펌웨어 버전과 기록된 버전이 다르면 Info에 `-`로 표시됩니다.
+펌웨어 버전과 기록된 버전이 다르면 Info에 `-`로 표시됩니다. GitHub 허브에서
+플래시한 경우에는 릴리스 태그도 함께 기록되어 `TAG` 행에 표시됩니다.
 
 ### 웹 UI
 
