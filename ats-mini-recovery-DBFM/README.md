@@ -58,14 +58,15 @@ Power on
 - **Partition tools** — info, canonical repair, app0/app1 resize (only when both
   slots are empty).
 - **Engineering mode** (experimental) — add `eng!!` to the callsign and
-  `Settings → About` opens a left-tab diagnostic console instead: chip/heap/
+  `Settings → About` opens a left-tab diagnostic console instead (after a
+  warning notice, since its tools can make irreversible changes): chip/heap/
   PSRAM readouts, runtime CPU clock and boot override, full partition control
   (erase, backup, write from `.bin`, otadata, boot slot, raw flash dump/erase/
-  write by address), NVS browser/editor, live input and battery diagnostics,
-  display tests, network info/scan/latency, firmware/storage info, and system
-  experiments (boot wait, encoder direction/acceleration, rotation test, panic
-  and watchdog tests, LittleFS/NVS format). Destructive actions always ask
-  first.
+  write by address), NVS browser/editor for the recovery store and both app
+  settings regions, live input and battery diagnostics, display tests, network
+  info/scan/latency, firmware/storage info, and system experiments (boot wait,
+  encoder direction/acceleration, rotation test, panic and watchdog tests,
+  LittleFS/NVS format). Destructive actions always ask first.
 - **Storage tools** — LittleFS file manager, settings backup/restore.
 - **WiFi app** — OFF / AP / CONNECT / SCAN, RSSI and lock indicators.
 - **Web UI** — status, firmware upload, files, network and system pages.
@@ -236,7 +237,7 @@ See `NOTICE`, `LICENSE`, and `LICENSES/`.
   자동 부팅. 엔코더 조작 시 카운트 취소 후 메뉴 유지
 - **Partition** — 정보, 정본 복구, app0/app1 크기 조정(양 슬롯이 빌 때만)
 - **저장소** — LittleFS 파일 관리, 설정 백업/복원
-- **엔지니어링 모드**(실험) — 콜사인에 `eng!!`를 넣으면 `Settings → About`이 좌측 탭 진단 콘솔로 바뀝니다. 칩/힙/PSRAM 표시, 런타임 CPU 클럭과 부팅 오버라이드, 파티션 전체 제어(삭제·백업·`.bin` 쓰기·otadata·부팅 슬롯·주소 지정 raw flash 덤프/삭제/쓰기), NVS 조회/편집, 입력·배터리 실시간 진단, 화면 테스트, 네트워크 정보/스캔/지연, 펌웨어·저장소 정보, 시스템 실험(부팅 대기시간, 엔코더 방향/가속, 회전 테스트, panic/WDT 테스트, LittleFS/NVS 포맷). 파괴적 동작은 확인 모달을 거칩니다. 키워드를 지우면 진입만 닫히고 저장값은 남습니다
+- **엔지니어링 모드**(실험) — 콜사인에 `eng!!`를 넣으면 `Settings → About`이 경고 확인 후 좌측 탭 진단 콘솔로 바뀝니다. 칩/힙/PSRAM 표시, 런타임 CPU 클럭과 부팅 오버라이드, 파티션 전체 제어(삭제·백업·`.bin` 쓰기·otadata·부팅 슬롯·주소 지정 raw flash 덤프/삭제/쓰기), 리커버리와 app0/app1 설정 NVS 조회·편집, 입력·배터리 실시간 진단, 화면 테스트, 네트워크 정보/스캔/지연, 펌웨어·저장소 정보, 시스템 실험(부팅 대기시간, 엔코더 방향/가속, 회전 테스트, panic/WDT 테스트, LittleFS/NVS 포맷). 파괴적 동작은 확인 모달을 거칩니다. 키워드를 지우면 진입만 닫히고 저장값은 남습니다
 - **WiFi** — OFF / AP / CONNECT / SCAN, RSSI·잠금 표시
 - **웹 UI** — 상태, 펌웨어 업로드, 파일, 네트워크, 시스템
 - **스크린샷** — 리커버리 웹서버 실행 중 `/shot.png`, `/shot.ppm`

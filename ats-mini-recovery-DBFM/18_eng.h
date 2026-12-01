@@ -162,6 +162,77 @@ static void applyEngCpuBoot()
 }
 
 // ---------------------------------------------------------------------------
+// Enter warning: the tools behind this screen can destroy partitions,
+// settings and the running firmware, so it is shown on every entry with "NO"
+// as the default.
+// ---------------------------------------------------------------------------
+
+static void engDrawDisclaimer(bool go)
+{
+  gSprite.fillScreen(COL_BG);
+  uiDotGrid();
+  drawHeader("ENGINEERING");
+
+  gSprite.fillRoundRect(8, 10, 304, 150, 10, COL_PANEL);
+  gSprite.drawRoundRect(8, 10, 304, 150, 10, COL_WARN);
+  gSprite.setTextDatum(TC_DATUM);
+  gSprite.setTextColor(COL_WARN, COL_PANEL);
+  gSprite.drawString("Engineering mode", 160, 18, FONT_LARGE);
+  gSprite.fillRect(20, 44, 280, 1, COL_LINE);
+
+  static const char *lines[] = {
+    "Experimental system tools.",
+    "Partition, NVS and flash",
+    "edits can permanently",
+    "damage firmware or settings.",
+    "There is no undo.",
+    "Continue at your own risk."
+  };
+  gSprite.setTextDatum(TL_DATUM);
+  for(int i = 0; i < 6; i++)
+  {
+    gSprite.setTextColor(i == 5 ? COL_WARN : COL_TEXT, COL_PANEL);
+    gSprite.drawString(lines[i], 20, 47 + i * 14, FONT_SMALL);
+  }
+
+  const int by = 136, bw = 132, bh = 22;
+  const int bx[2] = {18, 170};
+  gSprite.setTextDatum(TC_DATUM);
+  for(int i = 0; i < 2; i++)
+  {
+    bool sel = (i == 0) ? !go : go;
+    uint16_t acc = (i == 0) ? COL_WARN : COL_OK;
+    uint16_t bg = sel ? ((i == 0) ? COL_PANEL2 : COL_OK) : COL_PANEL;
+    uint16_t fg = sel ? ((i == 0) ? COL_TEXT : COL_BG) : COL_MUTED;
+    gSprite.fillRoundRect(bx[i], by, bw, bh, 6, bg);
+    gSprite.drawRoundRect(bx[i], by, bw, bh, 6, sel ? acc : COL_LINE);
+    gSprite.setTextColor(fg, bg);
+    gSprite.drawString(i == 0 ? "NO" : "YES", bx[i] + bw / 2, by + 5, FONT_SMALL);
+  }
+  gSprite.setTextDatum(TL_DATUM);
+  gSprite.pushSprite(0, 0);
+}
+
+static bool engDisclaimer()
+{
+  bool go = false;
+  engDrawDisclaimer(go);
+  for(;;)
+  {
+    int8_t d = readEncoder();
+    if(d)
+    {
+      go = !go;
+      engDrawDisclaimer(go);
+    }
+    BtnEvent ev = readButtonEvent();
+    if(ev == BTN_CLICK) return go;
+    if(ev == BTN_HOLD) return false;
+    delay(10);
+  }
+}
+
+// ---------------------------------------------------------------------------
 // SYS
 // ---------------------------------------------------------------------------
 
@@ -647,11 +718,11 @@ static void engRawFlash()
 // NVS
 // ---------------------------------------------------------------------------
 
-static int engNvsNamespaces(String *out, int max)
+static int engNvsNamespaces(const char *part, String *out, int max)
 {
   nvs_iterator_t it = nullptr;
   int n = 0;
-  esp_err_t err = nvs_entry_find(STORAGE_PARTITION, nullptr, NVS_TYPE_ANY, &it);
+  esp_err_t err = nvs_entry_find(part, nullptr, NVS_TYPE_ANY, &it);
   while(err == ESP_OK && n < max)
   {
     nvs_entry_info_t info;
@@ -667,11 +738,12 @@ static int engNvsNamespaces(String *out, int max)
   return n;
 }
 
-static int engNvsKeys(const String &ns, String *names, nvs_type_t *types, int max)
+static int engNvsKeys(const char *part, const String &ns, String *names,
+                      nvs_type_t *types, int max)
 {
   nvs_iterator_t it = nullptr;
   int n = 0;
-  esp_err_t err = nvs_entry_find(STORAGE_PARTITION, ns.c_str(), NVS_TYPE_ANY, &it);
+  esp_err_t err = nvs_entry_find(part, ns.c_str(), NVS_TYPE_ANY, &it);
   while(err == ESP_OK && n < max)
   {
     nvs_entry_info_t info;
@@ -703,9 +775,10 @@ static const char *engNvsTypeName(nvs_type_t t)
   }
 }
 
-static String engNvsValue(const String &ns, const String &key, nvs_type_t t)
+static String engNvsValue(const char *part, const String &ns, const String &key,
+                          nvs_type_t t)
 {
-  if(!prefs.begin(ns.c_str(), true, STORAGE_PARTITION)) return "?";
+  if(!prefs.begin(ns.c_str(), true, part)) return "?";
   String v;
   char b[48];
   switch(t)
@@ -729,8 +802,8 @@ static String engNvsValue(const String &ns, const String &key, nvs_type_t t)
   return v;
 }
 
-static void engNvsEdit(const String &ns, const String &key, nvs_type_t t,
-                       const String &current)
+static void engNvsEdit(const char *part, const String &ns, const String &key,
+                       nvs_type_t t, const String &current)
 {
   if(t == NVS_TYPE_BLOB)
   {
@@ -741,7 +814,7 @@ static void engNvsEdit(const String &ns, const String &key, nvs_type_t t,
   String value;
   if(!runTextInput("NVS VALUE", current, value, nullptr, true)) return;
 
-  if(!prefs.begin(ns.c_str(), false, STORAGE_PARTITION))
+  if(!prefs.begin(ns.c_str(), false, part))
   {
     uiWarn("Open failed");
     return;
@@ -764,14 +837,15 @@ static void engNvsEdit(const String &ns, const String &key, nvs_type_t t,
   delay(600);
 }
 
-static void engNvsKey(const String &ns, const String &key, nvs_type_t t)
+static void engNvsKey(const char *part, const String &ns, const String &key,
+                      nvs_type_t t)
 {
   static String items[4];
   static const char *pick[4];
 
   for(;;)
   {
-    String val = engNvsValue(ns, key, t);
+    String val = engNvsValue(part, ns, key, t);
     items[0] = String("Value: ") + val;
     items[1] = String("Type:  ") + engNvsTypeName(t);
     items[2] = "Edit";
@@ -782,13 +856,13 @@ static void engNvsKey(const String &ns, const String &key, nvs_type_t t)
     if(sel < 0) return;
     if(sel == 2)
     {
-      engNvsEdit(ns, key, t, val);
+      engNvsEdit(part, ns, key, t, val);
     }
     else if(sel == 3)
     {
       if(!confirmDialog("DELETE KEY", key.c_str(), "This cannot be undone"))
         continue;
-      if(prefs.begin(ns.c_str(), false, STORAGE_PARTITION))
+      if(prefs.begin(ns.c_str(), false, part))
       {
         prefs.remove(key.c_str());
         prefs.end();
@@ -800,7 +874,7 @@ static void engNvsKey(const String &ns, const String &key, nvs_type_t t)
   }
 }
 
-static void engNvsNamespace(const String &ns)
+static void engNvsNamespace(const char *part, const String &ns)
 {
   static String names[24];
   static nvs_type_t types[24];
@@ -809,7 +883,7 @@ static void engNvsNamespace(const String &ns)
 
   for(;;)
   {
-    int count = engNvsKeys(ns, names, types, 24);
+    int count = engNvsKeys(part, ns, names, types, 24);
     // "Erase namespace" is offered as the first row.
     labels[0] = "<erase namespace>";
     pick[0] = labels[0].c_str();
@@ -828,8 +902,7 @@ static void engNvsNamespace(const String &ns)
                         "All keys are deleted"))
         continue;
       nvs_handle_t h;
-      if(nvs_open_from_partition(STORAGE_PARTITION, ns.c_str(),
-                                 NVS_READWRITE, &h) == ESP_OK)
+      if(nvs_open_from_partition(part, ns.c_str(), NVS_READWRITE, &h) == ESP_OK)
       {
         nvs_erase_all(h);
         nvs_commit(h);
@@ -840,26 +913,89 @@ static void engNvsNamespace(const String &ns)
       continue;
     }
 
-    engNvsKey(ns, names[sel - 1], types[sel - 1]);
+    engNvsKey(part, ns, names[sel - 1], types[sel - 1]);
   }
 }
 
-static void engNvs()
+static void engNvsBrowse(const char *part, const char *title)
 {
   static String namespaces[12];
   static const char *pick[12];
 
   // Partition-level NVS must be open before the iterator can run; the call is
   // a no-op when Preferences already initialized it.
-  nvs_flash_init_partition(STORAGE_PARTITION);
+  nvs_flash_init_partition(part);
 
-  int count = engNvsNamespaces(namespaces, 12);
+  String hint = String(title) + " namespaces";
+  int count = engNvsNamespaces(part, namespaces, 12);
   if(count == 0) { uiWarn("No namespaces"); return; }
   for(int i = 0; i < count; i++) pick[i] = namespaces[i].c_str();
 
-  int sel = ghRunList("NVS", "rec_settings namespaces", pick, count);
+  int sel = ghRunList("NVS", hint.c_str(), pick, count);
   if(sel < 0) return;
-  engNvsNamespace(namespaces[sel]);
+  engNvsNamespace(part, namespaces[sel]);
+}
+
+// The app slots each have their own NVS region (DES), but the running table
+// only exposes one of them as "settings". Re-register the same label on the
+// other region so the normal NVS API (and editor) works there too, then put
+// the real partition back.
+static bool engNvsUseEnv(uint32_t addr)
+{
+  nvs_flash_deinit_partition("settings");     // harmless when not open
+  const esp_partition_t *real = esp_partition_find_first(
+    ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_NVS, "settings");
+  if(!real) return false;
+
+  static esp_partition_t view;
+  view = *real;
+  view.address = addr;
+  return nvs_flash_init_partition_ptr(&view) == ESP_OK;
+}
+
+static void engNvsRestoreEnv()
+{
+  nvs_flash_deinit_partition("settings");
+  nvs_flash_init_partition("settings");
+}
+
+static void engNvs()
+{
+  static String labels[3];
+  static const char *pick[3];
+  char b[32];
+
+  snprintf(b, sizeof(b), "App env0 0x%06X", (unsigned)DES_SETTINGS_ENV0);
+  labels[1] = b;
+  snprintf(b, sizeof(b), "App env1 0x%06X", (unsigned)DES_SETTINGS_ENV1);
+  labels[2] = b;
+
+  for(;;)
+  {
+    labels[0] = "Recovery rec_settings";
+    pick[0] = labels[0].c_str();
+    pick[1] = labels[1].c_str();
+    pick[2] = labels[2].c_str();
+
+    int sel = ghRunList("NVS", "Choose NVS store", pick, 3);
+    if(sel < 0) return;
+
+    if(sel == 0)
+    {
+      engNvsBrowse(STORAGE_PARTITION, "rec_settings");
+      continue;
+    }
+
+    uint32_t addr = (sel == 1) ? DES_SETTINGS_ENV0 : DES_SETTINGS_ENV1;
+    if(!engNvsUseEnv(addr))
+    {
+      uiWarn("Cannot open this region");
+      engNvsRestoreEnv();
+      continue;
+    }
+    engNvsBrowse("settings", addr == DES_SETTINGS_ENV0 ? "app env0" : "app env1");
+    engNvsRestoreEnv();
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1387,9 +1523,9 @@ static int engSummary(int tab, String *out, int max)
       out[n++] = "otadata and boot slot";
       break;
     case 3:  // NVS
-      out[n++] = "rec_settings store";
-      out[n++] = "Namespaces, keys,";
-      out[n++] = "values, delete";
+      out[n++] = "Recovery + app NVS";
+      out[n++] = "env0 / env1 settings,";
+      out[n++] = "keys, values, delete";
       break;
     case 4:  // IN
       snprintf(b, sizeof(b), "Battery %.2f V",
@@ -1458,6 +1594,8 @@ static void engDrawTabs(int tab)
 
 static void runEngineering()
 {
+  if(!engDisclaimer()) return;
+
   gEngCpuBoot = loadEngCpuBoot();
   gEngTab = 0;
   engDrawTabs(gEngTab);
