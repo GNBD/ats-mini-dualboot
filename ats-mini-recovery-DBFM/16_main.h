@@ -363,7 +363,7 @@ void setup()
   if(!encoderPressed)
   {
     Serial.printf("step: no encoder -> boot %s\n", gBootSlot);
-    drawBootStartSplash(gBootIsApp1);
+    drawBootStartSplash();
     bootSpinStart();
     delay(450);
     bool booted = gBootIsApp1 ? bootToApp1() : bootToApp0();

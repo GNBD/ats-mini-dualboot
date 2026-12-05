@@ -64,16 +64,12 @@ static void drawCallsignText(const char *text, int cx, int cy)
   gSprite.setTextDatum(prevDatum);
 }
 
-// Shown between the encoder check and the app boot: DBFM brand + target slot,
+// Shown between the encoder check and the app boot: DBFM brand,
 // with the spinning arc from the MFL start splash.
-static void drawBootStartSplash(bool app1)
+static void drawBootStartSplash()
 {
   gSprite.fillScreen(COL_BG);
   drawBrandLogo("DBFM", 160, 50);
-  gSprite.setTextDatum(TC_DATUM);
-  gSprite.setTextColor(COL_ACC, COL_BG);
-  gSprite.drawString(app1 ? "App1" : "App0", 160, 98, FONT_SMALL);
-  gSprite.setTextDatum(TL_DATUM);
   gSprite.pushSprite(0, 0);
 }
 
