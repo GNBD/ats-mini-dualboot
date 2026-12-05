@@ -1,5 +1,5 @@
 Third-party notices for ATS Mini boot manager (dual-boot recovery)
-===================================================================
+==================================================================
 
 This repository contains original code, modified upstream code, and
 third-party components.
@@ -14,11 +14,16 @@ not replace the license text or copyright notices of any third-party component.
 IMPORTANT: Firmware binary distribution
 ---------------------------------------
 
-Firmware releases from this project contain code under several licenses.
-The application image built from ats-mini-recovery-DBFM links the MIT
-encoder (section 1), the LGPL-2.1-or-later Arduino-ESP32 core, Apache-2.0
-ESP-IDF components, and permissive display libraries (section 4). It does
-not contain GPL-3.0 code. The bootloader binary is Apache-2.0 (section 3.1).
+Firmware releases from this repository contain code under several licenses.
+The application image built from ats-mini-recovery-DBFM (v4.2.2 and later,
+including v4.3.6) links the MIT encoder (section 1), the LGPL-2.1-or-later
+Arduino-ESP32 core, Apache-2.0 ESP-IDF components, and permissive display
+libraries (section 4). It does not contain GPL-3.0 code. The bootloader
+binary is Apache-2.0 (section 3.1).
+
+The legacy sketches kept in this repository (ats-mini-recovery-theme,
+ats-mini-recovery-beta, ats-mini-recovery-lite) still link GPL-3.0 Rotary
+code and keep their own terms; images built from them are GPL-3.0 covered.
 
 Reaching a device by OTA is distribution as well: sending an application
 image over OTA carries the same obligations as a release download.
@@ -31,7 +36,8 @@ texts.
 1. Encoder implementation
 -------------------------
 
-The following files contain the EC11 encoder driver used by the theme:
+The following files contain the EC11 encoder driver used by the boot
+manager:
 
 - ats-mini-recovery-DBFM/encoder.cpp
 - ats-mini-recovery-DBFM/encoder.h
@@ -44,7 +50,8 @@ License:
 
 The driver is derived from the miniradio project and the ESP-IDF PCNT
 rotary_encoder example. It replaces the former Ben Buxton Rotary
-implementation (GPL-3.0), which is no longer linked into this project.
+implementation (GPL-3.0), which is no longer linked into the current
+release line.
 
 Source reference:
 - miniradio/components/encoder
@@ -55,10 +62,10 @@ Source reference:
 
 This repository has parts with different provenance:
 
-- The dual-boot / recovery source (boot manager sketches, partition tables,
-  flashing/build scripts) is covered by the repository MIT License. The
-  prebuilt bootloader binaries are ESP-IDF derivatives under Apache-2.0 (see
-  section 3.1), not MIT.
+- The boot manager source (ats-mini-recovery-DBFM, DBFMUP, partition
+  tables, web flasher, flashing/build scripts) is covered by the
+  repository MIT License. The prebuilt bootloader binaries are ESP-IDF
+  derivatives under Apache-2.0 (see section 3.1), not MIT.
 - This repository began as a fork of the ATS Mini upstream project; parts of
   the boot manager display code descend from that tree.
 
@@ -103,7 +110,7 @@ Arduino-ESP32 and ESP-IDF contain multiple components with different
 copyright and license terms. Their licenses must be reviewed from the exact
 versions used to build a particular firmware release.
 
-The following framework components are used by the boot managers where
+The following framework components are used by the boot manager where
 applicable:
 
 - WiFi, WebServer, HTTPClient
@@ -113,6 +120,7 @@ applicable:
 - FreeRTOS
 - QR code generation (espressif qrcode component, Apache-2.0,
   Copyright 2015-2021 Espressif Systems)
+- cJSON (MIT, Copyright (c) 2009-2017 Dave Gamble and cJSON contributors)
 
 These components are not relicensed under the MIT License of this repository.
 The applicable notices from Arduino-ESP32 and ESP-IDF remain in effect.
@@ -125,8 +133,8 @@ text (LICENSES/LGPL-2.1.txt).
 3.1 Prebuilt bootloader (ESP-IDF, Apache-2.0)
 ---------------------------------------------
 
-This project ships a prebuilt second-stage bootloader built from ESP-IDF and
-modified by this project:
+This repository ships a prebuilt second-stage bootloader built from ESP-IDF and
+modified by this repository:
 
 - ats-mini-recovery-DBFM/bootloader.bin
 
@@ -227,7 +235,7 @@ This license may require:
 - Distribution of adaptations under the same or compatible terms
 
 The MIT license for software in this repository does not grant permission to
-commercially use third-party hardware designs, images, trademarks,
+commercial use third-party hardware designs, images, trademarks,
 documentation, or other separately licensed materials.
 
 7. Firmware binary distribution
@@ -256,9 +264,10 @@ repository at the commit or tag used to build that release.
 8. Repository MIT license scope
 -------------------------------
 
-The repository MIT License covers the dual-boot / recovery source (boot
-manager sketches, partition tables, flashing/build scripts). It applies only to
-original code where no different copyright or license notice is provided.
+The repository MIT License covers the current boot manager source
+(ats-mini-recovery-DBFM, DBFMUP, partition tables, web flasher,
+flashing/build scripts). It applies only to original code where no different
+copyright or license notice is provided.
 
 The bootloader binaries are not covered by the MIT License; they are modified
 ESP-IDF builds under Apache-2.0 (see section 3.1).
@@ -269,6 +278,10 @@ Display.h descends from the upstream ATS Mini project (MIT, Copyright (c)
 2025 ESP32-SI4732 Radio; see section 2), and encoder.cpp/h come from
 miniradio (MIT; see section 1). The built firmware image links no GPL-3.0
 code; it keeps the license terms of the linked LGPL/Apache components.
+
+The legacy sketches (ats-mini-recovery-theme, ats-mini-recovery-beta,
+ats-mini-recovery-lite) link GPL-3.0 Rotary code and are not relicensed by
+this MIT License.
 
 A file or directory containing a different copyright or license notice is not
 relicensed under the repository MIT License.
@@ -289,7 +302,7 @@ release, product, or endorsement of:
 - Arduino
 - LovyanGFX
 - Sunnygold
-- Ben Buxton
+- miniradio
 - Any other upstream project or copyright holder
 
 This NOTICE file is provided for attribution and license transparency. It does

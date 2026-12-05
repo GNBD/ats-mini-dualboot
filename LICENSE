@@ -1,6 +1,6 @@
 MIT License
 
-Dual-boot / recovery work: Copyright (c) 2025-2026 JIN (GNBD)
+Boot manager work: Copyright (c) 2025-2026 JIN (GNBD)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -23,34 +23,44 @@ SOFTWARE.
 Scope of this license
 ---------------------
 
-This repository combines parts with different provenance.
+This repository combines parts with different provenance. The current
+release line (v4.2.2 and later, including v4.3.6) is built from
+ats-mini-recovery-DBFM.
 
-1. Dual-boot / recovery source
+1. Boot manager source (current release line)
 
-   The boot manager sketches (ats-mini-recovery-beta, ats-mini-recovery-lite),
-   the partition tables, and the flashing/build scripts (for example
-   ats-mini-recovery-lite/flash-lite.ps1) are provided under this MIT License.
-   Display.h descends from the upstream ATS Mini project, which is MIT
-   licensed, Copyright (c) 2025 ESP32-SI4732 Radio (see NOTICE section 2).
+   The current boot manager sketch (ats-mini-recovery-DBFM), the updater
+   app (DBFMUP), the partition tables, the web flasher (docs/), and the
+   flashing/build scripts are provided under this MIT License.
+   - encoder.cpp and encoder.h are derived from miniradio and are
+     MIT licensed, Copyright (c) miniradio Contributors (NOTICE section 1).
+   - Display.h descends from the upstream ATS Mini project, which is MIT
+     licensed, Copyright (c) 2025 ESP32-SI4732 Radio (NOTICE section 2).
 
-2. Bootloader binaries (not covered by this MIT License)
+2. Legacy sketches (not covered by this MIT License)
 
-   ats-mini-recovery-beta/bootloader.bin and ats-mini-recovery-lite/bootloader.bin
-   are modified ESP-IDF builds. ESP-IDF is distributed by Espressif under the
-   Apache License 2.0, so these binaries are covered by Apache-2.0, not by this
-   MIT License. See NOTICE section 3.1 and LICENSES/Apache-2.0.txt.
+   The older sketches still in this repository (ats-mini-recovery-theme,
+   ats-mini-recovery-beta, ats-mini-recovery-lite) link Rotary.cpp/h,
+   Copyright 2011 Ben Buxton, licensed under GPL-3.0 (see
+   LICENSES/GPL-3.0.txt). Images built from those sketches keep the
+   GPL-3.0 terms and are not relicensed by this MIT License.
+
+3. Bootloader binaries (not covered by this MIT License)
+
+   ats-mini-recovery-DBFM/bootloader.bin is a modified ESP-IDF build.
+   ESP-IDF is distributed by Espressif under the Apache License 2.0, so this
+   binary is covered by Apache-2.0, not by this MIT License. See NOTICE
+   section 3.1 and LICENSES/Apache-2.0.txt.
 
 Third-party components
 ----------------------
 
 Files and materials that carry a different copyright or license notice are not
-relicensed under this MIT License. In particular, Rotary.cpp and Rotary.h are
-Copyright 2011 Ben Buxton and licensed under GPL-3.0 (see
-LICENSES/GPL-3.0.txt). The Arduino-ESP32 core and the other libraries linked
-into the firmware images are covered by their own terms (LGPL-2.1-or-later
-and others; see NOTICE and LICENSES/LGPL-2.1.txt). Other third-party
-components remain subject to their own license terms; see the NOTICE file and
-the LICENSES directory.
+relicensed under this MIT License. The Arduino-ESP32 core and the other
+libraries linked into the firmware images are covered by their own terms
+(LGPL-2.1-or-later, Apache-2.0, BSD-2-Clause and others; see NOTICE and the
+LICENSES directory). Other third-party components remain subject to their own
+license terms; see the NOTICE file and the LICENSES directory.
 
 Firmware binaries
 -----------------
@@ -58,14 +68,19 @@ Firmware binaries
 Firmware releases from this repository contain code under more than one
 license. Each part keeps its own terms:
 
-- The application images built from ats-mini-recovery-beta and
-  ats-mini-recovery-lite link Rotary.cpp and Rotary.h, which are GPL-3.0
-  (see the NOTICE file). Distributing such an image distributes GPL-3.0
-  covered code: keep the copyright notices and the license text, state
-  that the work was modified where the applicable license requires it, and
-  provide the corresponding source code (this repository at the matching
+- The application image built from ats-mini-recovery-DBFM (v4.2.2 and
+  later, including v4.3.6) links the MIT encoder (encoder.cpp/h), the
+  MIT Display.h, the LGPL-2.1-or-later Arduino-ESP32 core, and Apache-2.0
+  ESP-IDF components. It contains no GPL-3.0 code. Keep the copyright
+  notices and license texts, and provide the source/build information
+  needed to relink or replace the LGPL parts.
+- Images built from the legacy sketches (ats-mini-recovery-theme,
+  ats-mini-recovery-beta, ats-mini-recovery-lite) link GPL-3.0 Rotary
+  code: keep the copyright notices and the license text, state that the
+  work was modified where the applicable license requires it, and provide
+  the corresponding source code (this repository at the matching
   commit or tag).
-- The bootloader binaries are Apache-2.0, not MIT (see above).
+- The bootloader binary is Apache-2.0, not MIT (see above).
 - The Arduino-ESP32 core and the other libraries linked into the images
   keep their own license terms; see NOTICE sections 3, 4 and 5.
 
