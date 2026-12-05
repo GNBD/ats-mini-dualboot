@@ -85,7 +85,7 @@ static constexpr const lgfx::IFont* FONT_TINY  = &lgfx::fonts::Font0;
 #define COL_KEY     0x10A3            // RGB(2,5,3)
 #define COL_KEYSEL  0x1A0D            // RGB(3,16,13)
 
-#define RECOVERY_VERSION "4.3.6"
+#define RECOVERY_VERSION "4.3.7"
 
 // Network firmware URLs live in /update_url.txt (LittleFS), entered from the
 // keypad or the web UI. This compiled list is only a factory fallback.

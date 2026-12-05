@@ -500,7 +500,8 @@ static void handleRoot()
     "<div class='seg-bar' id='nvssel' style='margin-bottom:12px'>"
     "<button class='seg-tab active' data-nvs='sys'>Recovery</button>"
     "<button class='seg-tab' data-nvs='env0'>App0 ENV0</button>"
-    "<button class='seg-tab' data-nvs='env1'>App1 ENV1</button></div>"
+    "<button class='seg-tab' data-nvs='env1'>App1 ENV1</button>"
+    "<button class='seg-tab' data-nvs='sysnvs'>System nvs</button></div>"
     "<div id='nvsstats' class='muted sm' style='margin-bottom:8px'></div>"
     "<div id='nvsns'><span class='muted sm'>Loading...</span></div></div>");
 

@@ -1,6 +1,6 @@
 # DBFM — DualBoot Firmware Manager
 
-**v4.3.6 (DES)** · ESP32-S3 **N16R8** · SI4732 receiver
+**v4.3.7 (DES)** · ESP32-S3 **N16R8** · SI4732 receiver
 
 ### [One-click web flasher](https://gnbd.github.io/ats-mini-dualboot/install.html) · [원클릭 웹 플래셔](https://gnbd.github.io/ats-mini-dualboot/install.html)
 
@@ -124,21 +124,21 @@ Full install:
 | `ats-mini-bootloader-v4.bin` | `0x0` |
 | `ats-mini-partitions-v4.bin` | `0x8000` |
 | `boot_app0.bin` | `0xE000` |
-| `ats-mini-recovery-4.3.6.bin` | `0x860000` |
+| `ats-mini-recovery-4.3.7.bin` | `0x860000` |
 
 ```sh
 uvx --from esptool esptool.py --chip esp32s3 --port COM7 --baud 460800 \
   write-flash 0x0 ats-mini-bootloader-v4.bin \
               0x8000 ats-mini-partitions-v4.bin \
               0xE000 boot_app0.bin \
-              0x860000 ats-mini-recovery-4.3.6.bin
+              0x860000 ats-mini-recovery-4.3.7.bin
 ```
 
 Recovery-only update (bootloader and partition table unchanged):
 
 ```sh
 uvx --from esptool esptool.py --chip esp32s3 --port COM7 --baud 460800 \
-  write-flash 0x860000 ats-mini-recovery-4.3.6.bin
+  write-flash 0x860000 ats-mini-recovery-4.3.7.bin
 ```
 
 ### Apps and updates
@@ -293,21 +293,21 @@ uvx --from esptool esptool.py --chip esp32s3 --port COM7 --baud 921600 \
 | `ats-mini-bootloader-v4.bin` | `0x0` |
 | `ats-mini-partitions-v4.bin` | `0x8000` |
 | `boot_app0.bin` | `0xE000` |
-| `ats-mini-recovery-4.3.6.bin` | `0x860000` |
+| `ats-mini-recovery-4.3.7.bin` | `0x860000` |
 
 ```sh
 uvx --from esptool esptool.py --chip esp32s3 --port COM7 --baud 460800 \
   write-flash 0x0 ats-mini-bootloader-v4.bin \
               0x8000 ats-mini-partitions-v4.bin \
               0xE000 boot_app0.bin \
-              0x860000 ats-mini-recovery-4.3.6.bin
+              0x860000 ats-mini-recovery-4.3.7.bin
 ```
 
 리커버리만 갱신:
 
 ```sh
 uvx --from esptool esptool.py --chip esp32s3 --port COM7 --baud 460800 \
-  write-flash 0x860000 ats-mini-recovery-4.3.6.bin
+  write-flash 0x860000 ats-mini-recovery-4.3.7.bin
 ```
 
 ### 앱 슬롯

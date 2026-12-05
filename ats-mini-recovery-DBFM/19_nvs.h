@@ -32,10 +32,11 @@ struct NvsStore
   uint32_t addr;           // 0 = real partition, else settings view address
 };
 
-static const NvsStore kNvsStores[3] = {
+static const NvsStore kNvsStores[4] = {
   {"Recovery rec_settings", STORAGE_PARTITION, 0},
   {"App0 env0", "settings", DES_SETTINGS_ENV0},
   {"App1 env1", "settings", DES_SETTINGS_ENV1},
+  {"System nvs", "nvs", 0},
 };
 
 static String nvsTag(const NvsStore &s)
@@ -776,10 +777,10 @@ static void nvsStore(const NvsStore &s)
 
 static void nvsManager()
 {
-  static String labels[3];
-  static String meta[3];
-  static const char *items[3];
-  static const char *metas[3];
+  static String labels[4];
+  static String meta[4];
+  static const char *items[4];
+  static const char *metas[4];
 
   uint8_t env = desGetCurrentEnv();
 
@@ -792,6 +793,8 @@ static void nvsManager()
   meta[1] = "ENV0";
   labels[2] = b1;
   meta[2] = "ENV1";
+  labels[3] = "System nvs";
+  meta[3] = "0x009000";
 
   // The inactive environment holds the settings from before the last switch.
   if(env == 0) meta[1] += " (ACTIVE)";
@@ -799,7 +802,7 @@ static void nvsManager()
   if(env == 1) meta[2] += " (ACTIVE)";
   else if(env == 0) meta[2] += " (PREVIOUS)";
 
-  for(int i = 0; i < 3; i++)
+  for(int i = 0; i < 4; i++)
   {
     items[i] = labels[i].c_str();
     metas[i] = meta[i].c_str();
@@ -808,7 +811,7 @@ static void nvsManager()
   for(;;)
   {
     int sel = ghRunListEx("NVS", "Each firmware keeps its own settings",
-                          items, metas, 3, -1, COL_GOLD);
+                          items, metas, 4, -1, COL_GOLD);
     if(sel < 0) return;
     nvsStore(kNvsStores[sel]);
   }

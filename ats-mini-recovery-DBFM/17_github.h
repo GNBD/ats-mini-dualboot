@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// GitHub firmware hub (4.3.6)
+// GitHub firmware hub (4.3.7)
 //
 // Link-only by design: the device lists releases published on GitHub and
 // downloads the chosen .bin straight from GitHub's own release CDN. Nothing

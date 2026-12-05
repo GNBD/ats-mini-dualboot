@@ -15,6 +15,7 @@ static const NvsStore *nvsWebPick(const String &id)
   if(id == "sys") return &kNvsStores[0];
   if(id == "env0") return &kNvsStores[1];
   if(id == "env1") return &kNvsStores[2];
+  if(id == "sysnvs") return &kNvsStores[3];
   return nullptr;
 }
 
