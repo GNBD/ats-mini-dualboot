@@ -542,7 +542,7 @@ static void flashSelfCheck()
 {
   // Engineering escape hatch for custom layouts: the embedded canonical table
   // and bootloader are not repaired or warned about while this is on.
-  if(gEngIgnoreFlashCheck)
+  if(gEngIgnoreFlashCheck || gEngBypassAll)
   {
     Serial.println("self check: skipped (engineering)");
     return;
@@ -661,7 +661,7 @@ static bool bootToApp(esp_partition_subtype_t appSubtype)
   // hold mode), so an empty slot warns instead of dropping into the
   // ROM loader. Engineering force boot skips the image check and leaves the
   // decision to the ESP-IDF bootloader.
-  if(!app || (!gEngForceBoot && !appImageOk(app)))
+  if(!app || (!gEngForceBoot && !gEngBypassAll && !appImageOk(app)))
   {
     bootSpinStop();
     const char *name = (appSubtype == ESP_PARTITION_SUBTYPE_APP_OTA_0)
@@ -673,7 +673,7 @@ static bool bootToApp(esp_partition_subtype_t appSubtype)
     return false;                           // stay in the recovery
   }
 
-  if(gEngForceBoot)
+  if(gEngForceBoot || gEngBypassAll)
     Serial.printf("boot: force %s, image check skipped\n",
                   appSubtype == ESP_PARTITION_SUBTYPE_APP_OTA_0 ? "app0" : "app1");
 
@@ -709,7 +709,7 @@ static bool setBootSlot(int targetSlot)
   if(!patchPartitions((uint8_t)targetSlot))
   {
     Serial.printf("slot %d: environment switch failed\n", targetSlot);
-    if(!gEngIgnoreEnvFail) return false;
+    if(!gEngIgnoreEnvFail && !gEngBypassAll) return false;
     Serial.printf("slot %d: env switch ignored (engineering)\n", targetSlot);
   }
 

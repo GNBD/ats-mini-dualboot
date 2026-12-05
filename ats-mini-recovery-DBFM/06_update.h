@@ -543,7 +543,11 @@ static bool flashFirmware(const String &filename, int targetSlot)
 
   String err;
   size_t imageLen = 0;
-  if(!validateAppFile(file, appOffset, appSize, detail, err, imageLen))
+  if(gEngForceFlash || gEngBypassAll)
+  {
+    Serial.println("flash: force, image validation skipped");
+  }
+  else if(!validateAppFile(file, appOffset, appSize, detail, err, imageLen))
   {
     gOta.step = 1;
     gOta.failStep = 1;
@@ -554,7 +558,10 @@ static bool flashFirmware(const String &filename, int targetSlot)
     file.close();
     return false;                           // target partition untouched
   }
-  appSize = imageLen;
+  else
+  {
+    appSize = imageLen;
+  }
 
   gOta.step = 2;
   gOta.failStep = -1;
@@ -607,7 +614,20 @@ static bool flashFirmware(const String &filename, int targetSlot)
   }
   file.close();
 
-  if(written != appSize || esp_ota_end(handle) != ESP_OK)
+  const bool endOk = (esp_ota_end(handle) == ESP_OK);
+  if(gEngForceFlash || gEngBypassAll)
+  {
+    if(written == 0)
+    {
+      gOta.failStep = 2;
+      uiProgress(100, "FLASH FAILED", "no data");
+      uiWarn("Update failed");
+      return false;
+    }
+    Serial.printf("flash: force, end=%d written=%u/%u\n",
+                  (int)endOk, (unsigned)written, (unsigned)appSize);
+  }
+  else if(written != appSize || !endOk)
   {
     gOta.failStep = 2;
     gOta.got = (uint32_t)written;

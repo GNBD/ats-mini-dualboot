@@ -212,6 +212,9 @@ static int  gEngBootWaitMs = 5000;    // boot-menu idle auto-boot delay
 static bool gEngIgnoreEnvFail = false; // boot even if the DES switch fails
 static bool gEngIgnoreFlashCheck = false; // skip the bootloader/table check
 static bool gEngForceBoot = false;      // skip DBFM's app image check entirely
+static bool gEngForceFlash = false;     // skip flash image validation
+static bool gEngBypassAll = false;      // master bypass: all integrity checks
+static bool gEngMode = false;           // engineering gate enabled
 
 
 // Split sections, in the original source order.

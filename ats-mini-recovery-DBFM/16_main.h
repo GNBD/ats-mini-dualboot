@@ -322,6 +322,7 @@ void setup()
     gSprite.drawString("v" RECOVERY_VERSION " (DES)", 160, 150, FONT_TINY);
   }
   gSprite.setTextDatum(TL_DATUM);
+  drawBypassBadge();
   gSprite.pushSprite(0, 0);
   }
   applyBrightness(loadBrightness());

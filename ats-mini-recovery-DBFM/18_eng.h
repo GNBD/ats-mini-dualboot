@@ -14,14 +14,15 @@
 #include <esp_partition.h>
 #include <esp_flash.h>
 
-#define ENG_TABS 8
+#define ENG_TABS 9
 #define ENG_ROWS 8
 
 static const char *engTabNames[ENG_TABS] = {
-  "SYS", "CPU", "PART", "IN", "DISP", "NET", "MISC", "FW"
+  "SYS", "CPU", "PART", "IN", "DISP", "NET", "MISC", "BYPASS", "FW"
 };
 static const uint16_t engTabAcc[ENG_TABS] = {
-  COL_ACC, COL_GOLD, COL_WARN, COL_OK, COL_ACC2, COL_ACC, COL_ROSE, COL_OK
+  COL_ACC, COL_GOLD, COL_WARN, COL_OK, COL_ACC2, COL_ACC, COL_ROSE,
+  COL_WARN, COL_OK
 };
 
 static int gEngTab = 0;
@@ -1143,6 +1144,8 @@ static void saveEngExtras()
   prefs.putBool("igenv", gEngIgnoreEnvFail);
   prefs.putBool("ifchk", gEngIgnoreFlashCheck);
   prefs.putBool("fboot", gEngForceBoot);
+  prefs.putBool("fflash", gEngForceFlash);
+  prefs.putBool("bypass", gEngBypassAll);
   prefs.end();
 }
 
@@ -1211,8 +1214,8 @@ static void engFormatNvs()
 static void engMisc()
 {
   static const int waits[5] = {1000, 3000, 5000, 10000, 30000};
-  static String items[12];
-  static const char *pick[12];
+  static String items[9];
+  static const char *pick[9];
 
   for(;;)
   {
@@ -1220,19 +1223,16 @@ static void engMisc()
     items[0] = String("Boot wait: ") + String(gEngBootWaitMs / 1000) + " s";
     items[1] = String("Encoder: ") + (gEngEncReverse ? "REVERSE" : "normal");
     items[2] = String("Accel: ") + (gEngEncAccel ? "ON" : "OFF");
-    items[3] = String("Env fail: ") + (gEngIgnoreEnvFail ? "IGNORE" : "strict");
-    items[4] = String("Flash check: ") + (gEngIgnoreFlashCheck ? "IGNORE" : "strict");
-    items[5] = String("Force boot: ") + (gEngForceBoot ? "ON" : "OFF");
-    items[6] = "Rotation test";
-    items[7] = "Panic test";
-    items[8] = "Watchdog test";
-    items[9] = "Format LittleFS";
-    items[10] = "Format NVS (all!)";
-    items[11] = "Back";
-    for(int i = 0; i < 12; i++) pick[i] = items[i].c_str();
+    items[3] = "Rotation test";
+    items[4] = "Panic test";
+    items[5] = "Watchdog test";
+    items[6] = "Format LittleFS";
+    items[7] = "Format NVS (all!)";
+    items[8] = "Back";
+    for(int i = 0; i < 9; i++) pick[i] = items[i].c_str();
 
-    int sel = ghRunList("MISC", "System experiments", pick, 12);
-    if(sel < 0 || sel == 11) return;
+    int sel = ghRunList("MISC", "System experiments", pick, 9);
+    if(sel < 0 || sel == 8) return;
 
     if(sel == 0)
     {
@@ -1257,43 +1257,90 @@ static void engMisc()
       saveEngExtras();
       uiToast(gEngEncAccel ? "Acceleration ON" : "Acceleration OFF");
     }
-    else if(sel == 3)
+    else if(sel == 3) engRotTest();
+    else if(sel == 4) engPanicTest();
+    else if(sel == 5) engWatchdogTest();
+    else if(sel == 6) engFormatLittleFs();
+    else if(sel == 7) engFormatNvs();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// BYPASS: skip integrity / validation checks (engineering only)
+// ---------------------------------------------------------------------------
+static void engBypass()
+{
+  static String items[6];
+  static const char *pick[6];
+
+  for(;;)
+  {
+    items[0] = String("Bypass all: ") + (gEngBypassAll ? "ON" : "OFF");
+    items[1] = String("Boot self-check: ") + (gEngIgnoreFlashCheck ? "SKIP" : "strict");
+    items[2] = String("App image check: ") + (gEngForceBoot ? "SKIP" : "strict");
+    items[3] = String("Flash validation: ") + (gEngForceFlash ? "SKIP" : "strict");
+    items[4] = String("Env switch: ") + (gEngIgnoreEnvFail ? "SKIP" : "strict");
+    items[5] = "Back";
+    for(int i = 0; i < 6; i++) pick[i] = items[i].c_str();
+
+    int sel = ghRunList("BYPASS", "Integrity bypass", pick, 6);
+    if(sel < 0 || sel == 5) return;
+
+    if(sel == 0)
     {
-      if(!gEngIgnoreEnvFail &&
-         !confirmDialog("IGNORE ENV FAIL", "Boot even if the DES switch fails",
-                        "Settings may mix!"))
+      if(!gEngBypassAll &&
+         !confirmDialog("BYPASS ALL",
+                        "Skip boot, image, flash and env checks",
+                        "Brick risk! Engineering only"))
         continue;
-      gEngIgnoreEnvFail = !gEngIgnoreEnvFail;
+      gEngBypassAll = !gEngBypassAll;
       saveEngExtras();
-      uiToast(gEngIgnoreEnvFail ? "Env fail IGNORED" : "Env fail strict");
+      uiToast(gEngBypassAll ? "Bypass all ON" : "Bypass all OFF");
     }
-    else if(sel == 4)
+    else if(sel == 1)
     {
       if(!gEngIgnoreFlashCheck &&
-         !confirmDialog("IGNORE FLASH CHECK",
+         !confirmDialog("BOOT SELF-CHECK",
                         "Skip bootloader and table check",
-                        "No automatic repair!"))
+                        "No automatic repair"))
         continue;
       gEngIgnoreFlashCheck = !gEngIgnoreFlashCheck;
       saveEngExtras();
-      uiToast(gEngIgnoreFlashCheck ? "Flash check IGNORED" : "Flash check strict");
+      uiToast(gEngIgnoreFlashCheck ? "Boot check SKIP" : "Boot check strict");
     }
-    else if(sel == 5)
+    else if(sel == 2)
     {
       if(!gEngForceBoot &&
-         !confirmDialog("FORCE BOOT",
-                        "Skip DBFM's app image check",
-                        "Bootloader still decides!"))
+         !confirmDialog("APP IMAGE CHECK",
+                        "Boot without checking the image",
+                        "Bootloader still decides"))
         continue;
       gEngForceBoot = !gEngForceBoot;
       saveEngExtras();
-      uiToast(gEngForceBoot ? "Force boot ON" : "Force boot OFF");
+      uiToast(gEngForceBoot ? "App check SKIP" : "App check strict");
     }
-    else if(sel == 6) engRotTest();
-    else if(sel == 7) engPanicTest();
-    else if(sel == 8) engWatchdogTest();
-    else if(sel == 9) engFormatLittleFs();
-    else if(sel == 10) engFormatNvs();
+    else if(sel == 3)
+    {
+      if(!gEngForceFlash &&
+         !confirmDialog("FLASH VALIDATION",
+                        "Skip image validation",
+                        "Write anyway! Brick risk"))
+        continue;
+      gEngForceFlash = !gEngForceFlash;
+      saveEngExtras();
+      uiToast(gEngForceFlash ? "Flash check SKIP" : "Flash check strict");
+    }
+    else if(sel == 4)
+    {
+      if(!gEngIgnoreEnvFail &&
+         !confirmDialog("ENV SWITCH",
+                        "Boot even if the DES switch fails",
+                        "Settings may mix"))
+        continue;
+      gEngIgnoreEnvFail = !gEngIgnoreEnvFail;
+      saveEngExtras();
+      uiToast(gEngIgnoreEnvFail ? "Env check SKIP" : "Env check strict");
+    }
   }
 }
 
@@ -1418,16 +1465,20 @@ static int engSummary(int tab, String *out, int max)
     case 6:  // MISC
       out[n++] = String("Boot wait ") + String(gEngBootWaitMs / 1000) + " s";
       out[n++] = String("Encoder ") + (gEngEncReverse ? "reversed" : "normal");
-      if(gEngIgnoreEnvFail) out[n++] = "Env fail IGNORED";
-      if(gEngIgnoreFlashCheck) out[n++] = "Flash check IGNORED";
-      if(gEngForceBoot) out[n++] = "Force boot ON";
-      if(!gEngIgnoreEnvFail && !gEngIgnoreFlashCheck && !gEngForceBoot)
+      out[n++] = "Rotation, panic, WDT,";
+      out[n++] = "format LittleFS/NVS";
+      break;
+    case 7:  // BYPASS
+      if(gEngBypassAll) out[n++] = "BYPASS ALL ON";
+      else
       {
-        out[n++] = "Rotation, panic, WDT,";
-        out[n++] = "format LittleFS/NVS";
+        out[n++] = String("Boot self-check ") + (gEngIgnoreFlashCheck ? "SKIP" : "strict");
+        out[n++] = String("App image check ") + (gEngForceBoot ? "SKIP" : "strict");
+        out[n++] = String("Flash validation ") + (gEngForceFlash ? "SKIP" : "strict");
+        out[n++] = String("Env switch ") + (gEngIgnoreEnvFail ? "SKIP" : "strict");
       }
       break;
-    case 7:  // FW
+    case 8:  // FW
       out[n++] = String("DBFM ") + RECOVERY_VERSION;
       out[n++] = String("Slot ") + gBootSlot;
       out[n++] = "Firmware, files, backup";
@@ -1498,6 +1549,7 @@ static void runEngineering()
       else if(gEngTab == 4) engDisp();
       else if(gEngTab == 5) engNet();
       else if(gEngTab == 6) engMisc();
+      else if(gEngTab == 7) engBypass();
       else engFw();
       engDrawTabs(gEngTab);
     }

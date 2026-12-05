@@ -70,6 +70,7 @@ static void drawBootStartSplash()
 {
   gSprite.fillScreen(COL_BG);
   drawBrandLogo("DBFM", 160, 50);
+  drawBypassBadge();
   gSprite.pushSprite(0, 0);
 }
 
@@ -693,6 +694,7 @@ static void drawConnectSplash()
   gSprite.setTextColor(COL_MUTED, COL_BG);
   gSprite.drawString("CONNECTING...", 160, 106, FONT_SMALL);
   gSprite.setTextDatum(TL_DATUM);
+  drawBypassBadge();
   gSprite.pushSprite(0, 0);
 }
 

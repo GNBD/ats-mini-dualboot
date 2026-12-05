@@ -127,6 +127,22 @@ static void batteryTick()
 // Defined early because the top bar shows the callsign instead of DBFM.
 static String gCallsign = "";
 
+// True when any engineering bypass switch is on.
+static bool engBypassActive()
+{
+  return gEngBypassAll || gEngIgnoreEnvFail || gEngIgnoreFlashCheck ||
+         gEngForceBoot || gEngForceFlash;
+}
+
+// Persistent top-left text badge while a bypass is active (no background).
+static void drawBypassBadge()
+{
+  if(!engBypassActive()) return;
+  gSprite.setTextDatum(TL_DATUM);
+  gSprite.setTextColor(COL_WARN, COL_BG);
+  gSprite.drawString("BYPASS ON", 4, 2, FONT_TINY);
+}
+
 // miniradio-style status bar: callsign/DBFM, optional title, signal bars,
 // voltage.
 static void drawTopBar(const char *title = nullptr, bool showBattery = true)
@@ -138,7 +154,8 @@ static void drawTopBar(const char *title = nullptr, bool showBattery = true)
   if(brand.length() > 9) brand = brand.substring(0, 8) + ".";
   gSprite.setTextDatum(TL_DATUM);
   gSprite.setTextColor(COL_TEXT, COL_BG);
-  gSprite.drawString(brand.c_str(), 12, 6, FONT_TINY);
+  if(!engBypassActive())
+    gSprite.drawString(brand.c_str(), 12, 6, FONT_TINY);
 
   if(title)
   {
@@ -153,6 +170,7 @@ static void drawTopBar(const char *title = nullptr, bool showBattery = true)
   gBattHidden = !showBattery;
   if(showBattery) drawBattery(286);
   gSprite.fillRect(0, 19, SCR_W, 1, COL_LINE);
+  drawBypassBadge();
 }
 
 static void drawHeader(const char *title, const char *right = nullptr)
@@ -438,11 +456,6 @@ static void saveGreeting(bool v)
 
 static bool gBootMenuAlways = false;
 
-// Engineering gate (see 18_eng.h). Stored in the recovery NVS so the NVS
-// manager can open the gate without a rebuild: rec_settings/dbfm/engmd = 1.
-// Recomputed when the More page is opened, so no reboot is needed.
-static bool gEngMode = false;
-
 static bool loadEngMode()
 {
   bool on = false;
@@ -495,6 +508,8 @@ static void loadUiIdentity()
     gEngIgnoreEnvFail = prefs.getBool("igenv", false);
     gEngIgnoreFlashCheck = prefs.getBool("ifchk", false);
     gEngForceBoot = prefs.getBool("fboot", false);
+    gEngForceFlash = prefs.getBool("fflash", false);
+    gEngBypassAll = prefs.getBool("bypass", false);
     prefs.end();
   }
   if(gEngBootWaitMs < 1000 || gEngBootWaitMs > 30000) gEngBootWaitMs = 5000;
