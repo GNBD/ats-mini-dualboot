@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Boot Manager Flasher — GNBD</title>
 <style>
   :root{
@@ -168,6 +168,31 @@
   .paneh{font-weight:700;font-size:13.5px;margin-bottom:6px}
   .opt{color:var(--mut);font-weight:500;font-size:11px}
   .picked{font-size:11.5px;color:var(--mut);min-height:1em;word-break:break-all;margin-top:2px}
+
+  /* mobile (phones) */
+  @media(max-width:560px){
+    .wrap{padding:16px 12px 56px}
+    header{gap:10px;margin-bottom:16px}
+    h1{font-size:17px}
+    .sub{font-size:11.5px}
+    .rail{margin:4px 0 20px}
+    .rail::before,.prog{top:14px}
+    .node{font-size:10px}
+    .node .dot{width:28px;height:28px;margin-bottom:5px;font-size:12px}
+    .card{padding:16px;border-radius:14px}
+    h2{font-size:16px}
+    .hero .big{font-size:22px}
+    .connect{width:100px;height:100px}
+    .scene{height:150px}
+    .btn{min-height:46px;padding:12px 16px}
+    .row{gap:8px}
+    .row .btn{flex:1}
+    input[type=file],input[type=text],select{font-size:16px}
+    #log{height:150px}
+    .mbox{padding:18px}
+    .langmenu{min-width:140px}
+    footer{font-size:11.5px}
+  }
 </style>
 <script>(function(){try{var t=localStorage.getItem("ats-theme");if(!t)t="light";document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
 </head>
@@ -328,7 +353,7 @@ const I18N = {
     yes:"Yes, choose firmware", no:"No, skip", optional:"optional", urlph:"…or paste a direct .bin URL",
     s3_h:"Step 3 · Terms & warnings", s3_p:"Please read carefully before continuing.",
     warn_h:"Warnings",
-    warn_1:"Beta software — flashing can brick the device or erase data.",
+    warn_1:"Flashing can brick the device or erase data.",
     warn_2:"16MB (N16R8) boards only. Back up your flash first.",
     warn_3:"Do not unplug USB or cut power while flashing.",
     lic_h:"License", agree1:"I have read and agree to the license and terms.",
@@ -342,6 +367,7 @@ const I18N = {
     done:"Done. Reset the board to start.", err:"Error",
     done_h:"Done!", done_p:"The board was flashed. It starts on reset.", ok:"OK",
     notserial:"Could not open the device port.",
+    mobile_hint:"USB flashing needs a desktop browser (Chrome or Edge). On a phone you can browse this page but not flash.",
     pickfile:"Choose a firmware file, or press No to skip.",
     lic_fail:"Could not load the license text. See github.com/GNBD/ats-mini-dualboot",
     feedback:"Suggestions or questions:"
@@ -356,7 +382,7 @@ const I18N = {
     yes:"Да, выбрать файл", no:"Нет, пропустить", optional:"необязательно", urlph:"…или вставьте прямую ссылку на .bin",
     s3_h:"Шаг 3 · Условия и предупреждения", s3_p:"Внимательно прочитайте перед продолжением.",
     warn_h:"Предупреждения",
-    warn_1:"Бета-версия — прошивка может вывести устройство из строя или стереть данные.",
+    warn_1:"Прошивка может вывести устройство из строя или стереть данные.",
     warn_2:"Только платы 16 МБ (N16R8). Сначала сделайте резервную копию.",
     warn_3:"Не отключайте USB и не обесточивайте во время прошивки.",
     lic_h:"Лицензия", agree1:"Я прочитал и принимаю лицензию и условия.",
@@ -370,6 +396,7 @@ const I18N = {
     done:"Готово. Перезагрузите плату.", err:"Ошибка",
     done_h:"Готово!", done_p:"Прошивка записана. Плата запустится после перезагрузки.", ok:"ОК",
     notserial:"Не удалось открыть порт устройства.",
+    mobile_hint:"Прошивка по USB требует настольный браузер (Chrome или Edge). С телефона можно только просмотреть страницу.",
     pickfile:"Выберите файл прошивки или нажмите «Нет».",
     lic_fail:"Не удалось загрузить текст лицензии. См. github.com/GNBD/ats-mini-dualboot",
     feedback:"Предложения и вопросы:"
@@ -384,7 +411,7 @@ const I18N = {
     yes:"예, 파일 고르기", no:"아니오, 건너뛰기", optional:"선택", urlph:"…또는 .bin 직접 링크 붙여넣기",
     s3_h:"3단계 · 약관 및 주의사항", s3_p:"계속하기 전에 꼭 읽어주세요.",
     warn_h:"주의사항",
-    warn_1:"베타 소프트웨어 — 플래시가 기기를 벽돌로 만들거나 데이터를 지울 수 있습니다.",
+    warn_1:"플래시 중 오류가 발생하면 기기가 벽돌이 되거나 데이터가 지워질 수 있습니다.",
     warn_2:"16MB(N16R8) 기기 전용입니다. 먼저 백업하세요.",
     warn_3:"플래시 중에는 USB를 뽑거나 전원을 끊지 마세요.",
     lic_h:"라이선스", agree1:"라이선스와 약관을 읽고 동의합니다.",
@@ -398,6 +425,7 @@ const I18N = {
     done:"완료. 기기를 리셋하세요.", err:"오류",
     done_h:"완료!", done_p:"플래시가 끝났습니다. 리셋하면 시작됩니다.", ok:"확인",
     notserial:"장치 포트를 열 수 없습니다.",
+    mobile_hint:"USB 플래시는 PC 브라우저(Chrome/Edge)가 필요합니다. 폰에서는 이 페이지 열람만 가능합니다.",
     pickfile:"펌웨어 파일을 고르거나 ‘아니오’로 건너뛰세요.",
     lic_fail:"라이선스 텍스트를 불러오지 못했습니다. github.com/GNBD/ats-mini-dualboot",
     feedback:"개선사항 · 문의:"
@@ -412,7 +440,7 @@ const I18N = {
     yes:"是，选择固件", no:"否，跳过", optional:"可选", urlph:"…或粘贴 .bin 直链",
     s3_h:"第 3 步 · 条款与警告", s3_p:"继续前请仔细阅读。",
     warn_h:"警告",
-    warn_1:"测试版软件 — 刷写可能使设备变砖或清除数据。",
+    warn_1:"刷写可能使设备变砖或清除数据。",
     warn_2:"仅支持 16MB（N16R8）板卡。请先备份。",
     warn_3:"刷写过程中请勿拔掉 USB 或断电。",
     lic_h:"许可证", agree1:"我已阅读并同意许可证和条款。",
@@ -426,6 +454,7 @@ const I18N = {
     done:"完成。重启板卡即可。", err:"错误",
     done_h:"完成！", done_p:"板卡已刷写。重启后即可启动。", ok:"确定",
     notserial:"无法打开设备端口。",
+    mobile_hint:"USB 刷写需要电脑浏览器（Chrome 或 Edge）。手机上只能浏览本页。",
     pickfile:"请选择固件文件，或按“否”跳过。",
     lic_fail:"无法加载许可证文本。请见 github.com/GNBD/ats-mini-dualboot",
     feedback:"改进建议 · 问题反馈："
@@ -440,7 +469,7 @@ const I18N = {
     yes:"はい、ファイルを選ぶ", no:"いいえ、スキップ", optional:"任意", urlph:"…または .bin の直リンクを貼り付け",
     s3_h:"ステップ3 · 規約と警告", s3_p:"続行する前によくお読みください。",
     warn_h:"警告",
-    warn_1:"ベータ版 — 書き込みでデバイスが起動不能になったり、データが消える可能性があります。",
+    warn_1:"書き込みでデバイスが起動不能になったり、データが消える可能性があります。",
     warn_2:"16MB（N16R8）基板専用です。先にバックアップしてください。",
     warn_3:"書き込み中は USB を抜いたり電源を切ったりしないでください。",
     lic_h:"ライセンス", agree1:"ライセンスと規約を読み、同意します。",
@@ -454,6 +483,7 @@ const I18N = {
     done:"完了。基板をリセットしてください。", err:"エラー",
     done_h:"完了！", done_p:"書き込みが完了しました。リセットで起動します。", ok:"OK",
     notserial:"デバイスのポートを開けませんでした。",
+    mobile_hint:"USB 書き込みには PC ブラウザ（Chrome または Edge）が必要です。スマホでは閲覧のみ可能です。",
     pickfile:"ファームウェアファイルを選ぶか、「いいえ」でスキップしてください。",
     lic_fail:"ライセンス本文を読み込めませんでした。github.com/GNBD/ats-mini-dualboot を参照してください",
     feedback:"改善点・ご質問:"
@@ -683,7 +713,11 @@ $("d_ok").onclick=()=>$("dmodal").classList.remove("on");
   if(!l){ const n=(navigator.language||"en").slice(0,2).toLowerCase();
     l={ru:"ru",ko:"ko",zh:"zh",ja:"ja"}[n]||"en"; }
   setLang(l); show(1); loadManifest();
-  if(!navigator.serial){ status(T("notserial")); $("select").disabled=true; }
+  if(!navigator.serial){
+    status(T("mobile_hint"));
+    $("chipinfo").textContent=T("mobile_hint");
+    $("select").disabled=true;
+  }
 })();
 </script>
 </body>
