@@ -1,9 +1,9 @@
 // ---------------------------------------------------------------------------
-// Engineering mode (4.3.7)
+// Engineering mode (4.3.8)
 //
-// Hidden behind the callsign: when it contains ENG_KEYWORD ("eng!!") the
-// Settings > About tile opens this screen instead of the About pages. Removing
-// the keyword closes the gate again; everything stored here stays in NVS.
+// Gated by NVS, not the callsign: set rec_settings/dbfm/engmd (u8) to 1 from
+// the NVS manager and the More page shows an ENG row. Set it to 0 (or erase
+// the key) to close the gate again; everything stored here stays in NVS.
 //
 // Left column = tab list, right column = a short summary of the tab. CLICK
 // opens the tab, HOLD leaves the mode. Destructive actions always ask first.
@@ -324,7 +324,7 @@ static void engCpu()
       if(gEngCpuBoot == 240) next = 0;
       gEngCpuBoot = next;
       saveEngCpuBoot(next);
-      uiToast(next ? "Boot override saved (needs eng!!)"
+      uiToast(next ? "Boot override saved (engineering)"
                    : "Boot override off");
     }
   }
@@ -1140,6 +1140,9 @@ static void saveEngExtras()
   prefs.putBool("enc", gEngEncReverse);
   prefs.putBool("acc", gEngEncAccel);
   prefs.putInt("wait", gEngBootWaitMs);
+  prefs.putBool("igenv", gEngIgnoreEnvFail);
+  prefs.putBool("ifchk", gEngIgnoreFlashCheck);
+  prefs.putBool("fboot", gEngForceBoot);
   prefs.end();
 }
 
@@ -1208,8 +1211,8 @@ static void engFormatNvs()
 static void engMisc()
 {
   static const int waits[5] = {1000, 3000, 5000, 10000, 30000};
-  static String items[9];
-  static const char *pick[9];
+  static String items[12];
+  static const char *pick[12];
 
   for(;;)
   {
@@ -1217,16 +1220,19 @@ static void engMisc()
     items[0] = String("Boot wait: ") + String(gEngBootWaitMs / 1000) + " s";
     items[1] = String("Encoder: ") + (gEngEncReverse ? "REVERSE" : "normal");
     items[2] = String("Accel: ") + (gEngEncAccel ? "ON" : "OFF");
-    items[3] = "Rotation test";
-    items[4] = "Panic test";
-    items[5] = "Watchdog test";
-    items[6] = "Format LittleFS";
-    items[7] = "Format NVS (all!)";
-    items[8] = "Back";
-    for(int i = 0; i < 9; i++) pick[i] = items[i].c_str();
+    items[3] = String("Env fail: ") + (gEngIgnoreEnvFail ? "IGNORE" : "strict");
+    items[4] = String("Flash check: ") + (gEngIgnoreFlashCheck ? "IGNORE" : "strict");
+    items[5] = String("Force boot: ") + (gEngForceBoot ? "ON" : "OFF");
+    items[6] = "Rotation test";
+    items[7] = "Panic test";
+    items[8] = "Watchdog test";
+    items[9] = "Format LittleFS";
+    items[10] = "Format NVS (all!)";
+    items[11] = "Back";
+    for(int i = 0; i < 12; i++) pick[i] = items[i].c_str();
 
-    int sel = ghRunList("MISC", "System experiments", pick, 9);
-    if(sel < 0 || sel == 8) return;
+    int sel = ghRunList("MISC", "System experiments", pick, 12);
+    if(sel < 0 || sel == 11) return;
 
     if(sel == 0)
     {
@@ -1251,11 +1257,43 @@ static void engMisc()
       saveEngExtras();
       uiToast(gEngEncAccel ? "Acceleration ON" : "Acceleration OFF");
     }
-    else if(sel == 3) engRotTest();
-    else if(sel == 4) engPanicTest();
-    else if(sel == 5) engWatchdogTest();
-    else if(sel == 6) engFormatLittleFs();
-    else if(sel == 7) engFormatNvs();
+    else if(sel == 3)
+    {
+      if(!gEngIgnoreEnvFail &&
+         !confirmDialog("IGNORE ENV FAIL", "Boot even if the DES switch fails",
+                        "Settings may mix!"))
+        continue;
+      gEngIgnoreEnvFail = !gEngIgnoreEnvFail;
+      saveEngExtras();
+      uiToast(gEngIgnoreEnvFail ? "Env fail IGNORED" : "Env fail strict");
+    }
+    else if(sel == 4)
+    {
+      if(!gEngIgnoreFlashCheck &&
+         !confirmDialog("IGNORE FLASH CHECK",
+                        "Skip bootloader and table check",
+                        "No automatic repair!"))
+        continue;
+      gEngIgnoreFlashCheck = !gEngIgnoreFlashCheck;
+      saveEngExtras();
+      uiToast(gEngIgnoreFlashCheck ? "Flash check IGNORED" : "Flash check strict");
+    }
+    else if(sel == 5)
+    {
+      if(!gEngForceBoot &&
+         !confirmDialog("FORCE BOOT",
+                        "Skip DBFM's app image check",
+                        "Bootloader still decides!"))
+        continue;
+      gEngForceBoot = !gEngForceBoot;
+      saveEngExtras();
+      uiToast(gEngForceBoot ? "Force boot ON" : "Force boot OFF");
+    }
+    else if(sel == 6) engRotTest();
+    else if(sel == 7) engPanicTest();
+    else if(sel == 8) engWatchdogTest();
+    else if(sel == 9) engFormatLittleFs();
+    else if(sel == 10) engFormatNvs();
   }
 }
 
@@ -1380,8 +1418,14 @@ static int engSummary(int tab, String *out, int max)
     case 6:  // MISC
       out[n++] = String("Boot wait ") + String(gEngBootWaitMs / 1000) + " s";
       out[n++] = String("Encoder ") + (gEngEncReverse ? "reversed" : "normal");
-      out[n++] = "Rotation, panic, WDT,";
-      out[n++] = "format LittleFS/NVS";
+      if(gEngIgnoreEnvFail) out[n++] = "Env fail IGNORED";
+      if(gEngIgnoreFlashCheck) out[n++] = "Flash check IGNORED";
+      if(gEngForceBoot) out[n++] = "Force boot ON";
+      if(!gEngIgnoreEnvFail && !gEngIgnoreFlashCheck && !gEngForceBoot)
+      {
+        out[n++] = "Rotation, panic, WDT,";
+        out[n++] = "format LittleFS/NVS";
+      }
       break;
     case 7:  // FW
       out[n++] = String("DBFM ") + RECOVERY_VERSION;

@@ -438,9 +438,30 @@ static void saveGreeting(bool v)
 
 static bool gBootMenuAlways = false;
 
-// Engineering gate (see 18_eng.h). Recomputed whenever the callsign changes,
-// so the keyword takes effect without a reboot to close the gate.
+// Engineering gate (see 18_eng.h). Stored in the recovery NVS so the NVS
+// manager can open the gate without a rebuild: rec_settings/dbfm/engmd = 1.
+// Recomputed when the More page is opened, so no reboot is needed.
 static bool gEngMode = false;
+
+static bool loadEngMode()
+{
+  bool on = false;
+  if(prefs.begin("dbfm", true, STORAGE_PARTITION))
+  {
+    on = prefs.getUChar("engmd", 0) == 1;
+    prefs.end();
+    return on;
+  }
+
+  // First boot: create the namespace with the gate closed so it is visible in
+  // the NVS manager and can be switched on there.
+  if(prefs.begin("dbfm", false, STORAGE_PARTITION))
+  {
+    prefs.putUChar("engmd", 0);
+    prefs.end();
+  }
+  return false;
+}
 
 static bool loadBootMenuAlways()
 {
@@ -462,7 +483,7 @@ static void loadUiIdentity()
   gCallsign = loadCallsign();
   gGreeting = loadGreeting();
   gBootMenuAlways = loadBootMenuAlways();
-  gEngMode = (gCallsign.indexOf(ENG_KEYWORD) >= 0);
+  gEngMode = loadEngMode();
 
   // Engineering extras keep their values when the gate closes; only the gate
   // and the boot CPU override are gated.
@@ -471,6 +492,9 @@ static void loadUiIdentity()
     gEngEncReverse = prefs.getBool("enc", false);
     gEngEncAccel = prefs.getBool("acc", true);
     gEngBootWaitMs = prefs.getInt("wait", 5000);
+    gEngIgnoreEnvFail = prefs.getBool("igenv", false);
+    gEngIgnoreFlashCheck = prefs.getBool("ifchk", false);
+    gEngForceBoot = prefs.getBool("fboot", false);
     prefs.end();
   }
   if(gEngBootWaitMs < 1000 || gEngBootWaitMs > 30000) gEngBootWaitMs = 5000;

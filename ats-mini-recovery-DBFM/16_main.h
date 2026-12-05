@@ -111,7 +111,7 @@ static void runRecoveryMenu(int initialSelected = -1, bool idleBoot = false)
         String nm, vr;
         bool present;
         menuSlotInfo(selected, nm, vr, present);
-        if(!present)
+        if(!present && !gEngForceBoot)
         {
           uiToast("EMPTY");
           drawMenu(selected, rx.x, ry.x, rw.x, rh.x, -1, -1.0f, 0);

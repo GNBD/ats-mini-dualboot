@@ -431,7 +431,6 @@ static void runCallsign()
   gGreeting = greet;
   saveCallsign(value);
   saveGreeting(greet);
-  gEngMode = (gCallsign.indexOf(ENG_KEYWORD) >= 0);
 }
 
 static void runAbout();

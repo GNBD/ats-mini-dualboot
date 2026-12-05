@@ -47,10 +47,9 @@
 #define KB_MAX_KEYS          48
 #define HOLD_NOTICE_MS       500
 
-// Engineering mode gate: when the callsign contains this keyword, Settings >
-// About opens the engineering screens instead of the About pages. Removing
-// the keyword closes the gate again; the engineering settings stay stored.
-#define ENG_KEYWORD          "eng!!"
+// Engineering mode gate is an NVS flag, not a callsign keyword: set
+// rec_settings/dbfm/engmd (u8) to 1 from the NVS manager. 0 or a missing key
+// closes the gate again; the engineering settings stay stored.
 
 static constexpr const lgfx::IFont* FONT_LARGE = &lgfx::fonts::Font4;
 static constexpr const lgfx::IFont* FONT_SMALL = &lgfx::fonts::Font2;
@@ -85,7 +84,7 @@ static constexpr const lgfx::IFont* FONT_TINY  = &lgfx::fonts::Font0;
 #define COL_KEY     0x10A3            // RGB(2,5,3)
 #define COL_KEYSEL  0x1A0D            // RGB(3,16,13)
 
-#define RECOVERY_VERSION "4.3.7"
+#define RECOVERY_VERSION "4.3.8"
 
 // Network firmware URLs live in /update_url.txt (LittleFS), entered from the
 // keypad or the web UI. This compiled list is only a factory fallback.
@@ -210,6 +209,9 @@ static char gUpdDesc[40] = "Check GitHub for a newer release";
 static bool gEngEncReverse = false;   // swap the encoder direction
 static bool gEngEncAccel = true;      // acceleration on/off
 static int  gEngBootWaitMs = 5000;    // boot-menu idle auto-boot delay
+static bool gEngIgnoreEnvFail = false; // boot even if the DES switch fails
+static bool gEngIgnoreFlashCheck = false; // skip the bootloader/table check
+static bool gEngForceBoot = false;      // skip DBFM's app image check entirely
 
 
 // Split sections, in the original source order.

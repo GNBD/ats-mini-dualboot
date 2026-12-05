@@ -540,6 +540,14 @@ static void uiSelfCheckStatus(const char *l1, uint16_t c1,
 // it. A bootloader mismatch cannot be repaired from here and only warns.
 static void flashSelfCheck()
 {
+  // Engineering escape hatch for custom layouts: the embedded canonical table
+  // and bootloader are not repaired or warned about while this is on.
+  if(gEngIgnoreFlashCheck)
+  {
+    Serial.println("self check: skipped (engineering)");
+    return;
+  }
+
   uint32_t t0 = millis();
   bool bl = bootloaderOk();
   bool pt = partitionTableOk();
@@ -651,8 +659,9 @@ static bool bootToApp(esp_partition_subtype_t appSubtype)
 
   // Checked on every way of leaving for an app (auto boot, Boot App0/1 and
   // hold mode), so an empty slot warns instead of dropping into the
-  // ROM loader.
-  if(!appImageOk(app))
+  // ROM loader. Engineering force boot skips the image check and leaves the
+  // decision to the ESP-IDF bootloader.
+  if(!app || (!gEngForceBoot && !appImageOk(app)))
   {
     bootSpinStop();
     const char *name = (appSubtype == ESP_PARTITION_SUBTYPE_APP_OTA_0)
@@ -664,12 +673,26 @@ static bool bootToApp(esp_partition_subtype_t appSubtype)
     return false;                           // stay in the recovery
   }
 
+  if(gEngForceBoot)
+    Serial.printf("boot: force %s, image check skipped\n",
+                  appSubtype == ESP_PARTITION_SUBTYPE_APP_OTA_0 ? "app0" : "app1");
+
   // The environment is a property of the slot, so the table is refreshed
   // before the slot is committed: patch, then otadata, then restart.
   if(!setBootSlot(appSubtype == ESP_PARTITION_SUBTYPE_APP_OTA_0 ? 0 : 1))
   {
     bootSpinStop();
-    uiWarn("Env switch failed");
+    if(gEngIgnoreEnvFail)
+    {
+      // The env patch was skipped on purpose; only report a real slot failure
+      // without the blocking "Env switch failed" warning.
+      Serial.println("boot: env ignored, boot slot select failed");
+      uiToast("Env ignored: boot failed");
+    }
+    else
+    {
+      uiWarn("Env switch failed");
+    }
     return false;                           // stay in the recovery
   }
 
@@ -686,7 +709,8 @@ static bool setBootSlot(int targetSlot)
   if(!patchPartitions((uint8_t)targetSlot))
   {
     Serial.printf("slot %d: environment switch failed\n", targetSlot);
-    return false;
+    if(!gEngIgnoreEnvFail) return false;
+    Serial.printf("slot %d: env switch ignored (engineering)\n", targetSlot);
   }
 
   esp_partition_subtype_t sub = (targetSlot == 0)

@@ -1,6 +1,6 @@
 # DBFM — DualBoot Firmware Manager
 
-**v4.3.7 (DES)** · ESP32-S3 **N16R8** · SI4732 receiver
+**v4.3.8 (DES)** · ESP32-S3 **N16R8** · SI4732 receiver
 
 ### [One-click web flasher](https://gnbd.github.io/ats-mini-dualboot/install.html) · [원클릭 웹 플래셔](https://gnbd.github.io/ats-mini-dualboot/install.html)
 
@@ -66,7 +66,7 @@ Power on
 - **More** — a GitHub-hub style list: **DBFM info** (QR, build, licence and
   chip pages), **NVS manager** (recovery store and both app settings
   regions).
-- **Engineering mode** (experimental) — add `eng!!` to the callsign and a
+- **Engineering mode** (experimental) — set `dbfm/engmd` (u8) to 1 in the NVS manager (recovery store) and a
   fourth **ENG** row appears on the More page (after a warning notice,
   since its tools can make irreversible changes): chip/heap/
   PSRAM readouts, runtime CPU clock and boot override, full partition control
@@ -124,21 +124,21 @@ Full install:
 | `ats-mini-bootloader-v4.bin` | `0x0` |
 | `ats-mini-partitions-v4.bin` | `0x8000` |
 | `boot_app0.bin` | `0xE000` |
-| `ats-mini-recovery-4.3.7.bin` | `0x860000` |
+| `ats-mini-recovery-4.3.8.bin` | `0x860000` |
 
 ```sh
 uvx --from esptool esptool.py --chip esp32s3 --port COM7 --baud 460800 \
   write-flash 0x0 ats-mini-bootloader-v4.bin \
               0x8000 ats-mini-partitions-v4.bin \
               0xE000 boot_app0.bin \
-              0x860000 ats-mini-recovery-4.3.7.bin
+              0x860000 ats-mini-recovery-4.3.8.bin
 ```
 
 Recovery-only update (bootloader and partition table unchanged):
 
 ```sh
 uvx --from esptool esptool.py --chip esp32s3 --port COM7 --baud 460800 \
-  write-flash 0x860000 ats-mini-recovery-4.3.7.bin
+  write-flash 0x860000 ats-mini-recovery-4.3.8.bin
 ```
 
 ### Apps and updates
@@ -251,7 +251,7 @@ See `NOTICE`, `LICENSE`, and `LICENSES/`.
 - **저장소** — LittleFS 파일 관리, 설정 백업/복원
 - **More** — GitHub 허브 스타일 목록: **DBFM info**(QR·빌드·라이선스·칩),
   **NVS manager**(리커버리 및 app0/app1 설정 NVS)
-- **엔지니어링 모드**(실험) — 콜사인에 `eng!!`를 넣으면 More 페이지에 네 번째
+- **엔지니어링 모드**(실험) — NVS 매니저(리커버리 저장소)에서 `dbfm/engmd`(u8)를 1로 두면 More 페이지에 네 번째
   **ENG** 행이 생깁니다(경고 확인 후 진입, 되돌릴 수 없는 도구 포함). 칩/힙/PSRAM
   표시, 런타임 CPU 클럭과 부팅 오버라이드, 파티션 전체 제어(삭제·백업·`.bin`
   쓰기·otadata·부팅 슬롯·주소 지정 raw flash 덤프/삭제/쓰기), 입력·배터리 실시간
@@ -293,21 +293,21 @@ uvx --from esptool esptool.py --chip esp32s3 --port COM7 --baud 921600 \
 | `ats-mini-bootloader-v4.bin` | `0x0` |
 | `ats-mini-partitions-v4.bin` | `0x8000` |
 | `boot_app0.bin` | `0xE000` |
-| `ats-mini-recovery-4.3.7.bin` | `0x860000` |
+| `ats-mini-recovery-4.3.8.bin` | `0x860000` |
 
 ```sh
 uvx --from esptool esptool.py --chip esp32s3 --port COM7 --baud 460800 \
   write-flash 0x0 ats-mini-bootloader-v4.bin \
               0x8000 ats-mini-partitions-v4.bin \
               0xE000 boot_app0.bin \
-              0x860000 ats-mini-recovery-4.3.7.bin
+              0x860000 ats-mini-recovery-4.3.8.bin
 ```
 
 리커버리만 갱신:
 
 ```sh
 uvx --from esptool esptool.py --chip esp32s3 --port COM7 --baud 460800 \
-  write-flash 0x860000 ats-mini-recovery-4.3.7.bin
+  write-flash 0x860000 ats-mini-recovery-4.3.8.bin
 ```
 
 ### 앱 슬롯

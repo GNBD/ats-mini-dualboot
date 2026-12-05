@@ -314,10 +314,13 @@ static void runAbout()
   // scrollbar. Licences and chip details live inside DBFM info now.
   static const char *items[3] = {"DBFM info", "NVS manager", "ENG"};
   static const char *metas[3] = {"QR", "EDIT", "ENG"};
-  int count = gEngMode ? 3 : 2;
 
   for(;;)
   {
+    // The gate can be flipped in the NVS manager without leaving this page.
+    gEngMode = loadEngMode();
+    int count = gEngMode ? 3 : 2;
+
     int sel = ghRunListEx("MORE", "Select:", items, metas, count, -1,
                           COL_ACC2);
     if(sel < 0) return;
