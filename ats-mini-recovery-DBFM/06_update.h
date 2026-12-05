@@ -621,6 +621,7 @@ static bool flashFirmware(const String &filename, int targetSlot)
     String ver;
     if(esp_ota_get_partition_description(target, &nd) == ESP_OK) ver = nd.version;
     saveFwMeta((uint8_t)targetSlot, filename, ver);
+    clearFwSource((uint8_t)targetSlot);   // re-added by the GitHub hub only
   }
 
   gOta.step = 4;
@@ -684,19 +685,13 @@ static bool fetchTextUrl(const String &url, String &out)
   return out.length() > 0;
 }
 
+// The URL list lives on the device: /update_url.txt in LittleFS, one URL per
+// line. There is no server copy any more; the compiled defaults are only a
+// factory fallback.
 static int loadUrlList(String *urls, int maxCount)
 {
   int n = 0;
 
-  // Remote update_url.txt takes priority
-  if(WiFi.status() == WL_CONNECTED && REMOTE_UPDATE_URL_TXT[0])
-  {
-    String body;
-    if(fetchTextUrl(REMOTE_UPDATE_URL_TXT, body))
-      appendUrlLines(body, urls, maxCount, n);
-  }
-
-  // Local LittleFS copy
   File f = LittleFS.open("/update_url.txt", "r");
   if(f)
   {
@@ -705,13 +700,29 @@ static int loadUrlList(String *urls, int maxCount)
     appendUrlLines(body, urls, maxCount, n);
   }
 
-  // Compiled fallbacks last
   for(int i = 0; i < MAX_URLS && n < maxCount; i++)
   {
     if(DEFAULT_UPDATE_URLS[i] && DEFAULT_UPDATE_URLS[i][0])
       urls[n++] = DEFAULT_UPDATE_URLS[i];
   }
   return n;
+}
+
+// Rewrites /update_url.txt. An empty list removes the file, so the compiled
+// defaults show up again instead of an empty list.
+static bool saveUrlList(const String *urls, int count)
+{
+  if(count <= 0)
+  {
+    LittleFS.remove("/update_url.txt");
+    return true;
+  }
+
+  File f = LittleFS.open("/update_url.txt", "w");
+  if(!f) return false;
+  for(int i = 0; i < count; i++) f.println(urls[i]);
+  f.close();
+  return true;
 }
 
 // Network phases reuse the firmware download screen. The percentage is only
@@ -1112,77 +1123,108 @@ static bool firmwareConfirmModal(const String &title, const String &name,
 
 static bool downloadOneFromUrls(String &outName, int targetSlot)
 {
-  showNetworkWait("Fetching firmware list");
-  waitAnimStart();
   String urls[MAX_URLS];
   int urlCount = loadUrlList(urls, MAX_URLS);
-  waitAnimStop();
-  if(urlCount == 0)
+
+  // The list shows the downloaded file name instead of the full URL. Repeated
+  // names get a number so two entries from different hosts stay distinct.
+  // "+ Add URL" sits on top and "- Delete URL..." at the bottom; both save the
+  // list straight to /update_url.txt.
+  String labels[MAX_URLS];
+  const char *pick[MAX_URLS + 2];
+
+  for(;;)
   {
+    int rows = 0;
+    pick[rows++] = "+ Add URL";
+    int urlBase = rows;
+    for(int i = 0; i < urlCount; i++)
+    {
+      labels[i] = urlToFileName(urls[i]);
+      for(int j = 0; j < i; j++)
+      {
+        if(labels[j] == labels[i])
+        {
+          labels[i] += " (";
+          labels[i] += String(i + 1);
+          labels[i] += ")";
+          break;
+        }
+      }
+      pick[rows++] = labels[i].c_str();
+    }
+    int deleteRow = -1;
+    if(urlCount > 0)
+    {
+      deleteRow = rows;
+      pick[rows++] = "- Delete URL...";
+    }
+
+    int sel = runChoice("FIRMWARE", "Select firmware or add URL:", pick, rows);
+    if(sel < 0) return false;
+
+    if(sel == 0)
+    {
+      String url;
+      if(!runTextInput("ADD URL", "", url, nullptr, false)) continue;
+      url.trim();
+      if(!url.startsWith("http://") && !url.startsWith("https://"))
+      {
+        uiWarn("http(s) URL only");
+        continue;
+      }
+
+      bool dup = false;
+      for(int i = 0; i < urlCount; i++)
+        if(urls[i] == url) { dup = true; break; }
+      if(!dup)
+      {
+        if(urlCount < MAX_URLS) urls[urlCount++] = url;
+        else urls[MAX_URLS - 1] = url;     // full: replace the last entry
+        saveUrlList(urls, urlCount);
+      }
+      continue;
+    }
+
+    if(deleteRow >= 0 && sel == deleteRow)
+    {
+      const char *dpick[MAX_URLS];
+      for(int i = 0; i < urlCount; i++) dpick[i] = labels[i].c_str();
+      int d = runChoice("DELETE URL", "Remove which URL?", dpick, urlCount);
+      if(d < 0) continue;
+      for(int i = d; i < urlCount - 1; i++) urls[i] = urls[i + 1];
+      if(urlCount > 0) urlCount--;
+      saveUrlList(urls, urlCount);
+      continue;
+    }
+
+    int idx = sel - urlBase;
+    if(idx < 0 || idx >= urlCount) continue;
+
+    showNetworkWait("Reading firmware size");
+    int size = fetchContentLength(urls[idx]);
+    if(!firmwareConfirmModal("Network Flash", labels[idx], size, targetSlot,
+                             "Source URL:", urls[idx]))
+      continue;                            // back to the list
+
+    String fname = urlToFileName(urls[idx]);
+    otaSetTarget(targetSlot);
+    if(downloadToFile(urls[idx], fname))
+    {
+      outName = fname;
+      return true;
+    }
+
     gSprite.fillScreen(COL_BG);
-    drawHeader("NETWORK");
+    drawHeader("DOWNLOAD");
     gSprite.setTextColor(COL_WARN, COL_BG);
-    gSprite.drawString("No URLs configured", 10, 50, FONT_SMALL);
+    gSprite.drawString("Download failed", 10, 54, FONT_SMALL);
     gSprite.setTextColor(COL_MUTED, COL_BG);
-    gSprite.drawString("Upload update_url.txt", 10, 80, FONT_SMALL);
-    gSprite.drawString("or edit DEFAULT_UPDATE_URLS", 10, 98, FONT_SMALL);
+    gSprite.drawString(fname, 10, 74, FONT_TINY);
     gSprite.pushSprite(0, 0);
     delay(1800);
     return false;
   }
-
-  // The list shows the downloaded file name instead of the full URL. Repeated
-  // names get a number so two entries from different hosts stay distinct.
-  String labels[MAX_URLS];
-  const char *pick[MAX_URLS];
-  for(int i = 0; i < urlCount; i++)
-  {
-    labels[i] = urlToFileName(urls[i]);
-    for(int j = 0; j < i; j++)
-    {
-      if(labels[j] == labels[i])
-      {
-        labels[i] += " (";
-        labels[i] += String(i + 1);
-        labels[i] += ")";
-        break;
-      }
-    }
-    pick[i] = labels[i].c_str();
-  }
-
-  int sel = 0;
-  for(;;)
-  {
-    if(urlCount > 1)
-    {
-      sel = runChoice("FIRMWARE", "Select firmware:", pick, urlCount);
-      if(sel < 0) return false;
-    }
-    showNetworkWait("Reading firmware size");
-    int size = fetchContentLength(urls[sel]);
-    if(firmwareConfirmModal("Network Flash", labels[sel], size, targetSlot,
-                            "Source URL:", urls[sel])) break;
-    if(urlCount <= 1) return false;      // nothing else to go back to
-  }
-
-  String fname = urlToFileName(urls[sel]);
-  otaSetTarget(targetSlot);
-  if(downloadToFile(urls[sel], fname))
-  {
-    outName = fname;
-    return true;
-  }
-
-  gSprite.fillScreen(COL_BG);
-  drawHeader("DOWNLOAD");
-  gSprite.setTextColor(COL_WARN, COL_BG);
-  gSprite.drawString("Download failed", 10, 54, FONT_SMALL);
-  gSprite.setTextColor(COL_MUTED, COL_BG);
-  gSprite.drawString(fname, 10, 74, FONT_TINY);
-  gSprite.pushSprite(0, 0);
-  delay(1800);
-  return false;
 }
 
 // Source -> slot -> firmware. Local files flash immediately; network downloads
@@ -1202,8 +1244,15 @@ static void runFirmwareUpdate()
                                sourceNames, sourceIcons, sourceAccs, 3);
     if(srcSel < 0) return;
 
-    // Legal gate for the link-only download hub; "no" goes back to the list.
-    if(srcSel == 2 && !ghDisclaimer()) continue;
+    // GitHub picks the target slot after the .bin, so this path skips the
+    // slot picker here. Hold at the repository list returns to this source
+    // list, one level only.
+    if(srcSel == 2)
+    {
+      if(!ghDisclaimer()) continue;
+      ghRunHub();
+      continue;
+    }
 
     static const char *slotNames[] = {"App0", "App1"};
     static const int slotIcons[] = {ICON_SLOT0, ICON_SLOT1};
@@ -1212,12 +1261,6 @@ static void runFirmwareUpdate()
                                 "CLICK=OPEN  HOLD=BACK",
                                 slotNames, slotIcons, slotAccs, 2);
     if(slotSel < 0) return;
-
-    if(srcSel == 2)
-    {
-      ghRunHub(slotSel);            // hold at the repository list comes back
-      continue;                     // one level up: the source list
-    }
 
     auto flashNow = [&](const String &name, bool removeCache) -> bool
     {

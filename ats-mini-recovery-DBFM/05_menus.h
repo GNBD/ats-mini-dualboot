@@ -316,7 +316,7 @@ static void drawSettingsMenu(int selected)
 {
   static const char *shortNames[SETTINGS_COUNT] = {
     "Network", "DBFM OTA", "Erase", "Bright", "Files",
-    "Backup", "Guide", "Callsign", "Boot", "About"
+    "Backup", "Guide", "Callsign", "Boot", "More"
   };
   static const int icons[SETTINGS_COUNT] = {
     ICON_WIFI, ICON_OTA, ICON_TRASH, ICON_BRIGHT, ICON_FOLDER,
@@ -479,8 +479,7 @@ static void runSettingsMenu()
       }
       else
       {
-        if(gEngMode) runEngineering();
-        else runAbout();
+        runAbout();               // More page; ENG row appears when gEngMode is set
       }
 
       drawSettingsMenu(selected);

@@ -160,6 +160,159 @@ static String buildFileRows()
   return rows;
 }
 
+static const char WEB_CSS[] PROGMEM = R"CSS(
+:root{
+ --bg:#f2f2f7;--card:#ffffff;--fill:#e5e5ea;
+ --fill-soft:rgba(120,120,128,.12);--sep:rgba(60,60,67,.12);
+ --text:#1c1c1e;--sub:#8e8e93;
+ --blue:#007aff;--blue-soft:rgba(0,122,255,.12);
+ --green:#34c759;--green-soft:rgba(52,199,89,.14);
+ --orange:#ff9500;--red:#ff3b30;--red-soft:rgba(255,59,48,.12);
+ --shadow:0 2px 10px rgba(0,0,0,.035);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;min-height:100dvh;background:var(--bg);color:var(--text);
+ font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;
+ -webkit-font-smoothing:antialiased;padding-bottom:calc(28px + env(safe-area-inset-bottom))}
+.header{position:sticky;top:0;z-index:30;background:rgba(242,242,247,.86);
+ backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);
+ border-bottom:.5px solid var(--sep)}
+.header-inner{max-width:780px;margin:0 auto;padding:12px 16px 10px}
+.title-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+.large-title{margin:0;font-size:24px;font-weight:800;letter-spacing:-.03em}
+.sub-pill{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;
+ border-radius:999px;background:var(--card);font-size:12px;font-weight:600;
+ color:var(--text);box-shadow:var(--shadow);white-space:nowrap}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--green)}
+.seg-bar{display:flex;gap:4px;background:var(--fill-soft);padding:3px;
+ border-radius:12px;overflow-x:auto;scrollbar-width:none}
+.seg-bar::-webkit-scrollbar{display:none}
+.seg-bar .tab{appearance:none;border:0;background:transparent;color:var(--sub);
+ font:inherit;font-size:13px;font-weight:600;padding:7px 12px;border-radius:9px;
+ cursor:pointer;flex:1;white-space:nowrap;transition:all .15s ease;text-align:center}
+.seg-bar .tab.on{background:var(--card);color:var(--text);
+ box-shadow:0 1px 4px rgba(0,0,0,.08)}
+.seg-bar .seg-tab{appearance:none;border:0;background:transparent;color:var(--sub);
+ font:inherit;font-size:13px;font-weight:600;padding:7px 12px;border-radius:9px;
+ cursor:pointer;flex:1;white-space:nowrap;transition:all .15s ease;text-align:center}
+.seg-bar .seg-tab.active{background:var(--card);color:var(--text);
+ box-shadow:0 1px 4px rgba(0,0,0,.08)}
+.main{max-width:780px;margin:0 auto;padding:16px 14px}
+.pane{display:none;flex-direction:column;gap:14px}
+.pane.on{display:flex}
+.sec-label{font-size:12.5px;font-weight:600;color:var(--sub);padding:0 6px}
+.grid-2{display:grid;grid-template-columns:1fr;gap:12px}
+@media(min-width:600px){.grid-2{grid-template-columns:1fr 1fr}}
+.card{background:var(--card);border-radius:20px;padding:16px;
+ box-shadow:var(--shadow);border:0}
+.card h2{font-size:15px;font-weight:700;margin:0 0 10px;color:var(--text);
+ letter-spacing:0;text-transform:none;display:block}
+.card h2:before{content:none}
+.slot-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.slot-addr{font-family:ui-monospace,Consolas,monospace;font-size:12px;
+ font-weight:600;color:var(--sub)}
+.pill{font-size:11.5px;font-weight:700;padding:4px 10px;border-radius:999px;
+ background:var(--fill-soft);color:var(--sub)}
+.pill.active{background:var(--green-soft);color:#1a9e42}
+.pill.blue{background:var(--blue-soft);color:var(--blue)}
+.fw-name{font-size:20px;font-weight:800;letter-spacing:-.02em;margin-bottom:2px;
+ overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fw-ver{font-size:13px;color:var(--sub);margin-bottom:12px}
+.group-rows{background:var(--bg);border-radius:14px;padding:2px 14px;margin-bottom:12px}
+.g-row{display:flex;align-items:center;justify-content:space-between;padding:10px 0;
+ border-bottom:.5px solid var(--sep);font-size:13px}
+.g-row:last-child{border-bottom:none}
+.g-row span:first-child{color:var(--sub)}
+.g-row span:last-child{font-weight:600;font-family:ui-monospace,Consolas,monospace;
+ font-size:12.5px}
+.btn-row{display:flex;gap:8px;flex-wrap:wrap}
+.btn{appearance:none;border:0;background:var(--fill-soft);color:var(--blue);
+ font:inherit;font-size:14px;font-weight:600;padding:11px 14px;border-radius:12px;
+ cursor:pointer;flex:1;transition:transform .1s ease,opacity .12s ease;
+ text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+.btn:active{transform:scale(.975);opacity:.85}
+.btn.primary{background:var(--blue);color:#fff}
+.btn.danger{background:var(--red-soft);color:var(--red)}
+.btn.ghost{background:var(--fill-soft);color:var(--text)}
+.btn.get{background:var(--blue-soft);color:var(--blue)}
+.btn.del{background:var(--red-soft);color:var(--red)}
+.btn.sm{padding:7px 11px;font-size:12.5px;border-radius:9px;flex:0}
+.meter-track{height:8px;border-radius:999px;background:var(--fill-soft);
+ overflow:hidden;margin-top:8px}
+.meter-fill{height:100%;border-radius:999px;background:var(--blue);
+ transition:width .2s ease}
+.storage-head{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.storage-head span:first-child{font-size:15px;font-weight:700}
+.storage-val{font-size:13px;font-weight:600;color:var(--blue);white-space:nowrap}
+.dropzone{display:block;background:var(--blue-soft);
+ border:1.5px dashed rgba(0,122,255,.4);border-radius:16px;padding:24px 16px;
+ text-align:center;cursor:pointer}
+.dropzone strong{display:block;font-size:14.5px;color:var(--blue);margin-bottom:4px}
+.dropzone span{font-size:12.5px;color:var(--sub)}
+.hidden{display:none!important}
+input,select{background:var(--fill-soft);color:var(--text);border:0;border-radius:12px;
+ padding:12px;width:100%;margin:6px 0;font:inherit;font-size:15px}
+input:focus,select:focus{outline:2px solid rgba(0,122,255,.35)}
+input[type=file]{padding:10px}
+input[type=checkbox]{width:auto;accent-color:var(--blue)}
+.inset-card{background:var(--card);border-radius:20px;padding:4px 16px;
+ box-shadow:var(--shadow)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px;
+ padding:13px 0;border-bottom:.5px solid var(--sep);background:none}
+.row:last-child{border-bottom:none}
+.fname{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+ font-size:14px;font-weight:600}
+.acts{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.mono{font-family:ui-monospace,Consolas,monospace;font-size:12.5px}
+.muted{color:var(--sub)}.sm{font-size:12px}
+.grid{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px 16px;font-size:13px}
+.grid .k{color:var(--sub)}
+.net{display:flex;justify-content:space-between;gap:10px;padding:12px;
+ background:var(--bg);border-radius:12px;margin:6px 0;cursor:pointer;
+ font-size:13px;font-weight:600}
+.net:hover{background:var(--blue-soft);color:var(--blue)}
+#wlist{max-height:220px;overflow:auto;margin-top:8px}
+.url{display:flex;justify-content:space-between;align-items:center;gap:10px;
+ padding:12px 0;border-bottom:.5px solid var(--sep)}
+.url:last-child{border-bottom:none}
+.url span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+ font-family:ui-monospace,Consolas,monospace;font-size:12px}
+.shotwrap{background:#000;border-radius:14px;padding:8px;display:grid;
+ place-items:center;overflow:hidden}
+#shot{width:100%;max-width:520px;display:block;cursor:pointer;image-rendering:pixelated;
+ border-radius:8px}
+.shotmsg{color:var(--sub);font-size:11.5px;margin-top:10px;text-align:center}
+.part-bar{display:flex;height:30px;border-radius:10px;overflow:hidden;gap:2px;
+ margin:0 0 14px}
+.part-seg{display:flex;align-items:center;justify-content:center;font-size:10.5px;
+ font-weight:700;color:#fff;overflow:hidden;white-space:nowrap}
+.modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:40;
+ align-items:center;justify-content:center;padding:20px;backdrop-filter:blur(4px)}
+.modalBox{background:var(--card);border-radius:20px;padding:20px;max-width:380px;
+ width:100%;box-shadow:0 24px 60px rgba(0,0,0,.18);animation:in .18s ease}
+#mtitle{font-size:17px;font-weight:700;margin-bottom:6px}
+#mtext{font-size:13.5px;margin-bottom:16px;word-break:break-word;color:var(--sub)}
+.pbar{width:100%;height:8px;background:var(--fill-soft);border-radius:999px;
+ overflow:hidden;display:none;margin-top:8px}
+.pfill{width:0%;height:100%;background:var(--blue);transition:width .2s}
+.toast{position:fixed;left:50%;bottom:calc(22px + env(safe-area-inset-bottom));
+ transform:translateX(-50%) translateY(16px);background:rgba(28,28,30,.92);
+ color:#fff;padding:10px 18px;border-radius:999px;font-size:13px;font-weight:600;
+ opacity:0;pointer-events:none;transition:all .2s ease;z-index:50;white-space:nowrap}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+@media(max-width:599px){
+ .card{border-radius:18px;padding:15px}
+ .large-title{font-size:22px}
+ .seg-bar .tab,.seg-bar .seg-tab{font-size:12.5px;padding:7px 10px}
+ .btn{min-height:42px}
+ .title-bar{gap:8px}
+ .sub-pill{max-width:54vw;padding:5px 10px;font-size:11px}
+ .sub-pill span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .row{flex-wrap:wrap}
+ .row .acts{width:100%;justify-content:flex-end}
+}
+)CSS";
+
 static void handleRoot()
 {
   if(!webAuthed()) return;
@@ -168,120 +321,25 @@ static void handleRoot()
   int fsPct = fsTotal ? (int)((uint64_t)fsUsed * 100 / fsTotal) : 0;
 
   String html = F("<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'>"
-    "<meta name='viewport' content='width=device-width,initial-scale=1'>"
-    "<title>DBFM</title><style>"
-    ":root{--bg:#070b14;--panel:#0f1726;--panel2:#16223a;--line:#243450;"
-    "--text:#eaf2ff;--muted:#8fa6c7;--acc:#5b8cff;--gold:#ffc266;"
-    "--ok:#5ee6a8;--warn:#f0a36b;--red:#ef6b6b}"
-    "*{box-sizing:border-box}"
-    "body{margin:0;min-height:100vh;color:var(--text);"
-    "background:radial-gradient(900px 500px at 80% -10%,#142b52 0,var(--bg) 60%);"
-    "font-family:Inter,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:14px}"
-    ".shell{max-width:1120px;margin:0 auto;padding:18px;display:grid;"
-    "grid-template-columns:224px minmax(0,1fr);gap:18px;min-height:100vh}"
-    ".side{display:flex;flex-direction:column;gap:16px}"
-    ".brand{display:flex;align-items:center;gap:10px;padding:4px 2px 12px}"
-    ".logo{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;"
-    "background:linear-gradient(145deg,#244b8a,#12223d);border:1px solid #355e9e;"
-    "color:var(--acc);font-weight:800;font-size:17px;letter-spacing:-.5px}"
-    ".brand b{display:block;font-size:18px;letter-spacing:-.3px}"
-    ".brand span{display:block;color:var(--muted);font-size:11px;margin-top:2px}"
-    ".tabs{display:flex;flex-direction:column;gap:5px}"
-    ".tab{display:flex;align-items:center;gap:9px;width:100%;text-align:left;"
-    "padding:10px 12px;border:1px solid transparent;border-radius:10px;"
-    "background:transparent;color:var(--muted);font:inherit;cursor:pointer;"
-    "transition:.15s}"
-    ".tab:hover{background:var(--panel);color:var(--text)}"
-    ".tab.on{background:var(--panel2);border-color:var(--line);color:var(--text)}"
-    ".tab.on:before{background:var(--acc)}"
-    ".tab:before{content:'';width:3px;height:14px;border-radius:2px;background:transparent}"
-    ".sidefoot{margin-top:auto;color:var(--muted);font-size:11px;padding:8px 2px}"
-    ".main{min-width:0}"
-    ".top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;"
-    "margin:4px 0 16px}"
-    ".top h1{font-size:24px;margin:0;letter-spacing:-.5px}"
-    ".top .sub{margin:5px 0 0;color:var(--muted);font-size:12px}"
-    ".pill{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;"
-    "border:1px solid var(--line);border-radius:999px;background:var(--panel);"
-    "color:var(--muted);font-size:11px;white-space:nowrap}"
-    ".pill i{width:7px;height:7px;border-radius:50%;background:var(--ok);"
-    "box-shadow:0 0 8px var(--ok)}"
-    ".pane{display:none}.pane.on{display:block}"
-    ".card{background:linear-gradient(180deg,var(--panel),#0d1613);"
-    "border:1px solid var(--line);border-radius:14px;padding:15px;margin:0 0 12px}"
-    ".card h2{font-size:11px;margin:0 0 12px;color:var(--gold);"
-    "text-transform:uppercase;letter-spacing:.9px;display:flex;align-items:center;gap:7px}"
-    ".card h2:before{content:'';width:3px;height:11px;border-radius:2px;background:var(--gold)}"
-    ".grid{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 16px;font-size:13px;"
-    "align-items:center}"
-    ".grid .k{color:var(--muted)}"
-    ".mono{font-family:ui-monospace,Consolas,monospace;font-size:12px}"
-    ".muted{color:var(--muted)}.sm{font-size:12px}"
-    ".row{display:flex;justify-content:space-between;align-items:center;gap:10px;"
-    "padding:10px 0;border-bottom:1px solid var(--line)}"
-    ".row:last-child{border-bottom:0}"
-    ".acts{display:flex;gap:6px;flex-wrap:wrap;align-items:center}"
-    ".fname{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}"
-    ".btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;"
-    "padding:9px 13px;border:1px solid transparent;border-radius:9px;"
-    "background:var(--acc);color:#061326;font:inherit;font-weight:700;"
-    "font-size:13px;cursor:pointer;text-decoration:none}"
-    ".btn:hover{filter:brightness(1.08)}"
-    ".btn.ghost{background:var(--panel2);border-color:var(--line);color:var(--text)}"
-    ".btn.get{background:var(--ok);color:#062015}"
-    ".btn.del{background:var(--red);color:#2a0808}"
-    ".btn.sm{padding:5px 9px;font-size:11px;border-radius:7px}"
-    "input,select{background:#0a120f;color:var(--text);border:1px solid var(--line);"
-    "border-radius:9px;padding:10px;width:100%;margin:5px 0;font:inherit;font-size:13px}"
-    "input:focus,select:focus{outline:none;border-color:var(--acc)}"
-    "input[type=file]{padding:8px}"
-    ".net{display:flex;justify-content:space-between;gap:10px;padding:9px 11px;"
-    "border:1px solid var(--line);border-radius:9px;margin:6px 0;cursor:pointer}"
-    ".net:hover{border-color:var(--acc);background:var(--panel2)}"
-    "#wlist{max-height:210px;overflow:auto;margin-top:6px}"
-    ".modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.72);z-index:20;"
-    "align-items:center;justify-content:center;padding:20px}"
-    ".modalBox{background:var(--panel);border:1px solid var(--line);border-radius:14px;"
-    "padding:18px;max-width:380px;width:100%;box-shadow:0 24px 60px #000b}"
-    "#mtitle{font-size:16px;font-weight:700;margin-bottom:6px}"
-    "#mtext{font-size:13px;margin-bottom:16px;word-break:break-word}"
-    ".pbar{width:100%;height:8px;background:#0a120f;border-radius:6px;overflow:hidden;"
-    "display:none;margin-top:8px;border:1px solid var(--line)}"
-    ".pfill{width:0%;height:100%;background:linear-gradient(90deg,var(--acc),var(--gold));"
-    "transition:width .2s}"
-    "@media(max-width:760px){.shell{grid-template-columns:1fr;padding:12px;gap:12px}"
-    ".side{gap:10px}.brand{padding-bottom:4px}.tabs{flex-direction:row;overflow:auto;"
-    "padding-bottom:2px}.tab{width:auto;white-space:nowrap;padding:8px 10px}"
-    ".sidefoot{display:none}.top h1{font-size:20px}}"
-    "</style></head><body><div class='shell'>"
-    "<aside class='side'>"
-    "<div class='brand'><div><b>DBFM</b>"
-    "<span>DualBoot Firmware Manager</span></div></div>"
-    "<nav class='tabs'>"
+    "<meta name='viewport' content='width=device-width,initial-scale=1,viewport-fit=cover'>"
+    "<title>Recovery</title><style>");
+  html += FPSTR(WEB_CSS);
+  html += F("</style></head><body><header class='header'><div class='header-inner'>"
+    "<div class='title-bar'><h1 class='large-title' id='ptitle'>Status</h1>"
+    "<div class='sub-pill'><span class='dot'></span><span>");
+  html += htmlEsc(currentIp());
+  html += F(" &middot; v" RECOVERY_VERSION "</span></div></div>"
+    "<nav class='seg-bar'>"
     "<button class='tab on' data-tab='status'>Status</button>"
     "<button class='tab' data-tab='firmware'>Firmware</button>"
     "<button class='tab' data-tab='files'>Files</button>"
     "<button class='tab' data-tab='network'>Network</button>"
     "<button class='tab' data-tab='system'>System</button>"
-    "</nav>"
-    "<div class='sidefoot'>v" RECOVERY_VERSION "</div>"
-    "</aside><main class='main'>"
-    "<header class='top'><div><h1 id='ptitle'>Status</h1>"
-    "<p class='sub' id='psub'>Device overview and quick actions</p></div>"
-    "<span class='pill'><i></i>ONLINE</span></header>"
-    "<div class='panes'>");
+    "</nav></div></header><main class='main'><div class='panes'>");
 
   // ---- Status ----
-  html += F("<div class='pane on' id='p-status'>");
-  html += F("<div class='card'><h2>Callsign</h2>");
-  html += "<input type='text' id='callin' maxlength='16' "
-          "placeholder='HL2ABC (blank = default)' value='" + htmlEsc(gCallsign) + "'>";
-  html += F("<label style='display:flex;gap:8px;align-items:center;font-size:14px;margin:6px 0'>"
-    "<input type='checkbox' id='greet' style='width:auto;margin:0'");
-  if(gGreeting) html += F(" checked");
-  html += F("><span>Show greeting (WELCOME)</span></label>"
-    "<button class='btn' data-act='callsign'>Save</button></div>");
-  html += F("<div class='card'><h2>App slots</h2>");
+  html += F("<section class='pane on' id='p-status'>");
+  html += F("<div class='sec-label'>Boot slots</div><div class='grid-2'>");
   for(int s = 0; s < 2; s++)
   {
     const esp_partition_t *p = esp_partition_find_first(ESP_PARTITION_TYPE_APP,
@@ -290,61 +348,77 @@ static void handleRoot()
     esp_app_desc_t d;
     bool has = appImageOk(p) && esp_ota_get_partition_description(p, &d) == ESP_OK;
     bool active = (gBootIsApp1 == (s == 1));
+    uint32_t used = has ? (uint32_t)appImageSize(p) : 0;
+    char addr[12];
+    snprintf(addr, sizeof(addr), "0x%06X", (unsigned)p->address);
 
-    html += "<div class='row'><div class='fname'>";
-    html += (s ? "App1" : "App0");
-    if(active) html += " <span class='muted sm'>(active)</span>";
-    html += "<div class='muted sm'>";
-    html += has ? htmlEsc(String(d.project_name) + " " + d.version) : String("empty");
-    html += "</div></div><div class='acts'>";
-    html += "<button class='btn sm' data-act='boot' data-href='/boot?slot=" +
-            String(s) + "'>Boot</button>";
-    html += "</div></div>";
+    html += F("<div class='card'><div class='slot-head'><span class='slot-addr'>app");
+    html += String(s) + " &middot; " + addr + "</span>";
+    html += active ? F("<span class='pill active'>Active</span>")
+                   : F("<span class='pill'>Standby</span>");
+    html += F("</div><div class='fw-name'>");
+    html += has ? htmlEsc(String(d.project_name)) : String("Empty");
+    html += F("</div><div class='fw-ver'>");
+    html += has ? ("v" + htmlEsc(String(d.version))) : String("no firmware");
+    html += F("</div><div class='group-rows'>");
+    html += "<div class='g-row'><span>Image</span><span>" + fmtBytes(used) +
+            " / " + fmtBytes(p->size) + "</span></div>";
+    html += "<div class='g-row'><span>Slot</span><span>App" + String(s) +
+            "</span></div></div>";
+    html += F("<div class='btn-row'><button class='btn primary' data-act='boot' data-href='/boot?slot=");
+    html += String(s) + "'>Boot</button></div></div>";
   }
   html += F("</div>");
 
-  html += F("<div class='card'><h2>Storage</h2><div class='grid'>");
-  uint8_t env = desGetCurrentEnv();
-  html += "<div class='k'>Boot slot</div><div>" + String(gBootSlot) + "</div>";
-  html += "<div class='k'>Environment</div><div>" +
-          (env == 0xFF ? String("?") : "ENV" + String(env)) + "</div>";
-  html += "<div class='k'>Used</div><div>" + fmtBytes(fsUsed) + " / " + fmtBytes(fsTotal) +
-          " (" + String(fsPct) + "%)</div>";
-  html += "<div class='k'>Uptime</div><div>" + String(millis() / 1000) + " s</div>";
-  html += F("</div>");
-  html += "<div class='pbar' style='display:block;margin-top:12px'><div class='pfill' style='width:" +
-          String(fsPct) + "%'></div></div>";
-  html += F("</div>");
-  html += F("</div>");
+  html += F("<div class='sec-label'>Storage</div><div class='card'>"
+    "<div class='storage-head'><span>LittleFS</span><span class='storage-val'>");
+  html += fmtBytes(fsUsed) + " / " + fmtBytes(fsTotal) + " (" + String(fsPct) + "%)";
+  html += F("</span></div><div class='meter-track'><div class='meter-fill' style='width:");
+  html += String(fsPct);
+  html += F("%'></div></div></div>");
+  html += F("</section>");
 
   // ---- Firmware ----
-  html += F("<div class='pane' id='p-firmware'>");
-  html += F("<div class='card'><h2>Upload</h2>"
-    "<input type='file' id='fi' accept='.bin,.txt,.nvs'>"
-    "<select id='tg'>"
-    "<option value='store'>Save to storage</option>"
-    "<option value='0'>Upload &amp; flash to App0</option>"
-    "<option value='1'>Upload &amp; flash to App1</option>"
-    "</select>"
-    "<button class='btn' id='ubtn' data-act='upload'>Upload</button></div>");
-  html += F("<div class='card' id='netcard'><h2>NET Update</h2>"
-    "<select id='nslot'>"
-    "<option value='0'>App0</option>"
-    "<option value='1'>App1</option>"
-    "</select>"
+  html += F("<section class='pane' id='p-firmware'>");
+  html += F("<div class='sec-label'>Firmware install</div><div class='card'>"
+    "<div class='seg-bar' style='margin-bottom:14px'>"
+    "<button class='seg-tab active' data-slot='store'>Save only</button>"
+    "<button class='seg-tab' data-slot='0'>App0</button>"
+    "<button class='seg-tab' data-slot='1'>App1</button></div>"
+    "<label class='dropzone' for='fi'><strong>Choose a .bin file</strong>"
+    "<span id='finame'>tap to browse</span></label>"
+    "<input type='file' id='fi' accept='.bin,.txt,.nvs' class='hidden'>"
+    "<select id='tg' class='hidden'><option value='store'>store</option>"
+    "<option value='0'>0</option><option value='1'>1</option></select>"
+    "<div class='btn-row' style='margin-top:14px'>"
+    "<button class='btn primary' id='ubtn' data-act='upload'>Upload</button>"
+    "</div></div>");
+
+  html += F("<div class='sec-label'>NET update</div><div class='card'>"
+    "<select id='nslot'><option value='0'>App0</option>"
+    "<option value='1'>App1</option></select>"
     "<select id='nurl'><option value=''>Loading URLs...</option></select>"
-    "<button class='btn get' data-act='netupdate'>Download &amp; flash</button>"
-    "<div id='nmsg' class='muted sm' style='margin-top:8px'></div></div>");
-  html += F("</div>");
+    "<div class='btn-row'><button class='btn primary' data-act='netupdate'>"
+    "Download &amp; flash</button></div>"
+    "<div id='nmsg' class='muted sm' style='margin-top:10px'></div></div>");
+
+  html += F("<div class='sec-label'>Firmware URLs</div><div class='card'>"
+    "<div id='nlist'><span class='muted sm'>Loading...</span></div>"
+    "<div class='acts' style='margin-top:10px'>"
+    "<input type='text' id='nnew' placeholder='https://.../firmware.bin'"
+    " style='flex:1;min-width:0;margin:0'>"
+    "<button class='btn get' id='nadd' style='flex:0'>Add</button></div>"
+    "<div id='nmsg2' class='muted sm' style='margin-top:8px'></div></div>");
+  html += F("</section>");
 
   // ---- Files ----
-  html += F("<div class='pane' id='p-files'><div class='card'><h2>Files</h2>");
+  html += F("<div class='pane' id='p-files'><div class='card'>");
   html += buildFileRows();
   html += F("</div></div>");
 
   // ---- Network ----
-  html += F("<div class='pane' id='p-network'>");
-  html += F("<div class='card'><h2>WiFi</h2>"
+  html += F("<div class='pane' id='p-network'><div class='netgrid'>");
+  html += F("<div class='card wide'><h2>WiFi</h2>"
     "<input type='text' id='wssid' placeholder='SSID'>"
     "<input type='password' id='wpass' placeholder='Password'>"
     "<div class='acts'>"
@@ -371,16 +445,27 @@ static void handleRoot()
     "<input type='text' id='auser' placeholder='ID'>"
     "<input type='password' id='apass' placeholder='Password'>"
     "<div class='acts'>"
-    "<button class='btn get' data-act='authset'>Save &amp; enable</button>");
+    "<button class='btn primary' data-act='authset'>Save &amp; enable</button>");
   if(gWebAuthOn)
     html += F("<button class='btn del' data-act='authoff'>Disable</button>");
   html += F("</div></div>");
 
-  html += F("</div>");
+  html += F("</div></div>");
 
   // ---- System ----
-  html += F("<div class='pane' id='p-system'>");
-  html += F("<div class='card'><h2>Device</h2><div class='grid'>");
+  html += F("<section class='pane' id='p-system'>");
+  html += F("<div class='sec-label'>Callsign</div><div class='card'>");
+  html += "<input type='text' id='callin' maxlength='16' "
+          "placeholder='HL2ABC (blank = default)' value='" + htmlEsc(gCallsign) + "'>";
+  html += F("<label style='display:flex;gap:8px;align-items:center;font-size:14px;margin:8px 0'>"
+    "<input type='checkbox' id='greet' style='width:auto;margin:0'");
+  if(gGreeting) html += F(" checked");
+  html += F("><span>Show greeting (WELCOME)</span></label>"
+    "<div class='btn-row'><button class='btn primary' data-act='callsign'>Save</button>"
+    "</div></div>");
+
+  html += F("<div class='sec-label'>Device</div><div class='card'>"
+    "<h2>Information</h2><div class='grid'>");
   html += "<div class='k'>Recovery</div><div>v" RECOVERY_VERSION "</div>";
   html += "<div class='k'>Chip</div><div>" + String(ESP.getChipModel()) +
           " rev " + String((int)ESP.getChipRevision()) + "</div>";
@@ -389,16 +474,67 @@ static void handleRoot()
   html += "<div class='k'>Free heap</div><div>" + fmtBytes(ESP.getFreeHeap()) + "</div>";
   html += "<div class='k'>Reset reason</div><div>" + String((int)esp_reset_reason()) + "</div>";
   html += F("</div></div>");
-  html += F("<div class='card'><h2>Partitions</h2>");
+
+  html += F("<div class='sec-label'>Partitions</div><div class='card'>");
+  {
+    uint32_t flashTotal = ESP.getFlashChipSize();
+    static const char *labels[] = {"app0", "app1", "recovery", "littlefs"};
+    static const char *texts[]  = {"app0", "app1", "DBFM", "LittleFS"};
+    static const char *colors[] = {"#007aff", "#5856d6", "#ff9500", "#34c759"};
+    html += F("<div class='part-bar'>");
+    for(int i = 0; i < 4; i++)
+    {
+      const esp_partition_t *p = esp_partition_find_first(
+        ESP_PARTITION_TYPE_ANY, ESP_PARTITION_SUBTYPE_ANY, labels[i]);
+      if(!p) continue;
+      int w = flashTotal ? (int)((uint64_t)p->size * 100 / flashTotal) : 0;
+      html += "<div class='part-seg' style='width:" + String(w) +
+              "%;background:" + colors[i] + "'>" + texts[i] + "</div>";
+    }
+    html += F("</div>");
+  }
   html += buildPartitionRows();
   html += F("</div>");
-  html += F("</div>");
 
-  html += F("</div></main></div>");
+  html += F("<div class='sec-label'>NVS</div><div class='card'>"
+    "<div class='seg-bar' id='nvssel' style='margin-bottom:12px'>"
+    "<button class='seg-tab active' data-nvs='sys'>Recovery</button>"
+    "<button class='seg-tab' data-nvs='env0'>App0 ENV0</button>"
+    "<button class='seg-tab' data-nvs='env1'>App1 ENV1</button></div>"
+    "<div id='nvsstats' class='muted sm' style='margin-bottom:8px'></div>"
+    "<div id='nvsns'><span class='muted sm'>Loading...</span></div></div>");
+
+  html += F("<div class='sec-label'>NVS keys</div><div class='card'>"
+    "<div id='nvsnsname' class='muted sm'>Select a namespace above</div>"
+    "<div id='nvskeys' style='margin-top:6px'></div>"
+    "<div id='nvsadd' style='display:none;margin-top:12px'>"
+    "<input type='text' id='nvskey' placeholder='key'>"
+    "<select id='nvstype'><option value='str'>str</option>"
+    "<option value='i32'>i32</option><option value='u32'>u32</option>"
+    "<option value='i16'>i16</option><option value='u16'>u16</option>"
+    "<option value='u8'>u8</option><option value='i8'>i8</option></select>"
+    "<input type='text' id='nvsval' placeholder='value'>"
+    "<div class='btn-row'><button class='btn primary' id='nvsaddbtn'>Add / save</button>"
+    "</div></div></div>");
+
+  html += F("<div class='sec-label'>NVS tools</div><div class='card'>"
+    "<div class='btn-row'>"
+    "<button class='btn' id='nvsbackup'>Backup</button>"
+    "<button class='btn' id='nvsjson'>Export JSON</button>"
+    "<button class='btn' id='nvsimport'>Import JSON</button>"
+    "<button class='btn' id='nvsrestore'>Restore</button></div>"
+    "<div class='btn-row' style='margin-top:8px'>"
+    "<button class='btn danger' id='nvserasens'>Erase namespace</button>"
+    "<button class='btn danger' id='nvseraseall'>Erase store</button></div>"
+    "<div id='nvsmsg' class='muted sm' style='margin-top:8px'></div></div>");
+  html += F("</section>");
+
+  html += F("</div></main>");
+  html += F("<div class='toast' id='toast'></div>");
 
   html += F("<div class='modal' id='mbox'><div class='modalBox'>"
     "<div id='mtitle'></div><div id='mtext' class='muted'></div>"
-    "<div class='acts'><button class='btn' id='myes'>Yes</button>"
+    "<div class='acts'><button class='btn primary' id='myes'>Yes</button>"
     "<button class='btn ghost' id='mno'>No</button></div>"
     "</div></div>");
 
@@ -412,6 +548,8 @@ static void handleRoot()
   html += F("<script>"
     "var busy=false;"
     "function $(id){return document.getElementById(id);}"
+    "function toast(m){var t=$('toast');if(!t)return;t.textContent=m;t.classList.add('show');"
+    "clearTimeout(window.__tt);window.__tt=setTimeout(function(){t.classList.remove('show');},1800);}"
     "function show(id){var ps=document.querySelectorAll('.pane');"
     "for(var i=0;i<ps.length;i++)ps[i].classList.remove('on');"
     "var t=document.getElementById('p-'+id);if(t)t.classList.add('on');"
@@ -422,7 +560,7 @@ static void handleRoot()
     "files:['Files','LittleFS storage and file actions'],"
     "network:['Network','WiFi, web server and account'],"
     "system:['System','Device, memory and partitions']};"
-    "if(T[id]){$('ptitle').textContent=T[id][0];$('psub').textContent=T[id][1];}}"
+    "if(T[id]){$('ptitle').textContent=T[id][0];}}"
     "var tabs=document.querySelectorAll('.tab');"
     "for(var i=0;i<tabs.length;i++)tabs[i].addEventListener('click',function(e){"
     "e.preventDefault();show(this.getAttribute('data-tab'));});"
@@ -443,7 +581,7 @@ static void handleRoot()
     "x.onload=function(){busy=false;$('ubtn').disabled=false;"
     "if(x.status>=400){pSet(100,'Rejected - device busy');return;}"
     "if(tg!=='store'){startFlash(tg,f.name);}"
-    "else{pSet(100,'Saved');setTimeout(function(){pClose();location.reload();},800);}};"
+    "else{pSet(100,'Saved');toast('Saved');setTimeout(function(){pClose();location.reload();},800);}};"
     "x.onerror=function(){pSet(100,'Upload failed');"
     "busy=false;$('ubtn').disabled=false;};"
     "x.open('POST','/upload');x.send(fd);}"
@@ -497,13 +635,37 @@ static void handleRoot()
     "}).catch(function(){});},1000);})"
     ".catch(function(){$('wmsg').textContent='Connect request failed';});}"
 
-    // ---- NET update (card hidden for now) ----
-    "function loadNet(){fetch('/netlist').then(function(r){return r.json();}).then(function(a){"
-    "var s=$('nurl');if(!s)return;s.innerHTML='';if(!a.length){var o=document.createElement('option');"
-    "o.value='';o.textContent='No URLs configured';s.appendChild(o);return;}"
-    "a.forEach(function(u){var o=document.createElement('option');o.value=u;"
-    "var n=u.split('/');o.textContent=n[n.length-1]||u;s.appendChild(o);});"
-    "}).catch(function(){});}"
+    // ---- firmware URLs (stored in /update_url.txt on the device) ----
+    "function renderNet(a){"
+    "var s=$('nurl');if(s){s.innerHTML='';if(!a.length){var o=document.createElement('option');"
+    "o.value='';o.textContent='No URLs configured';s.appendChild(o);}"
+    "else a.forEach(function(u){var o2=document.createElement('option');o2.value=u;"
+    "var n=u.split('/');o2.textContent=n[n.length-1]||u;s.appendChild(o2);});}"
+    "var l=$('nlist');if(l){l.innerHTML='';if(!a.length){var e=document.createElement('span');"
+    "e.className='muted';e.textContent='No URLs saved';l.appendChild(e);}"
+    "else a.forEach(function(u,i){var d=document.createElement('div');d.className='url';"
+    "var t=document.createElement('span');t.className='mono sm';t.textContent=u;t.title=u;"
+    "var b=document.createElement('button');b.className='btn del sm';b.textContent='Delete';"
+    "b.onclick=function(){netDel(i);};d.appendChild(t);d.appendChild(b);l.appendChild(d);});}}"
+    "function loadNet(){fetch('/netlist').then(function(r){return r.json();})"
+    ".then(renderNet).catch(function(){});}"
+    "function netAdd(){var v=$('nnew').value.trim();if(!v)return;"
+    "$('nmsg2').textContent='Saving...';"
+    "fetch('/netlist/add?url='+encodeURIComponent(v)).then(function(r){if(!r.ok)throw 0;return r.json();})"
+    ".then(function(a){$('nnew').value='';$('nmsg2').textContent='Saved';renderNet(a);toast('Saved');})"
+    ".catch(function(){$('nmsg2').textContent='Add failed - use an http(s) URL';});}"
+    "function netDel(i){fetch('/netlist/del?i='+i+'&t='+Date.now())"
+    ".then(function(r){return r.json();}).then(function(a){renderNet(a);toast('Removed');})"
+    ".catch(function(){});}"
+    "var sbtns=document.querySelectorAll('.seg-tab[data-slot]');"
+    "for(var i=0;i<sbtns.length;i++)sbtns[i].addEventListener('click',function(){"
+    "for(var j=0;j<sbtns.length;j++)sbtns[j].classList.remove('active');"
+    "this.classList.add('active');var tg=$('tg');if(tg)tg.value=this.getAttribute('data-slot');});"
+    "var fin=$('fi');if(fin)fin.onchange=function(){var f=this.files[0];"
+    "var n=$('finame');if(n)n.textContent=f?f.name:'tap to browse';};"
+    "var nb=$('nadd');if(nb)nb.onclick=netAdd;"
+    "var ni=$('nnew');if(ni)ni.addEventListener('keydown',"
+    "function(e){if(e.key==='Enter'){e.preventDefault();netAdd();}});"
     "function startNetFlash(slot,url){"
     "pOpen('NET Update -> App'+slot);pSet(0,'Downloading...');"
     "fetch('/netflash?slot='+slot+'&url='+encodeURIComponent(url))"
@@ -565,8 +727,80 @@ static void handleRoot()
     "$('mbox').onclick=function(e){if(e.target===this)askClose();};"
     "document.addEventListener('keydown',"
     "function(e){if(e.key==='Escape')askClose();});"
+    // ---- NVS manager (System tab) ----
+    "var nvsStore='sys',nvsNs='';"
+    "function nvsMsg(m){var e=$('nvsmsg');if(e)e.textContent=m;}"
+    "function nvsLoadNs(){nvsMsg('');fetch('/nvs/ns?store='+nvsStore)"
+    ".then(function(r){return r.json();}).then(function(d){"
+    "var st=$('nvsstats');"
+    "if(st)st.textContent=d.ok?('entries '+d.stats.used+' / '+d.stats.total+'   ns '+d.stats.ns):'load failed';"
+    "var l=$('nvsns');if(!l)return;l.innerHTML='';"
+    "if(!d.ok||!d.list.length){var e=document.createElement('span');"
+    "e.className='muted sm';e.textContent='No namespaces';l.appendChild(e);return;}"
+    "d.list.forEach(function(n){var row=document.createElement('div');row.className='row';row.style.cursor='pointer';"
+    "var a=document.createElement('div');a.className='fname';a.textContent=n.name;"
+    "var b=document.createElement('div');b.className='muted sm';b.textContent=n.keys+' keys';"
+    "row.appendChild(a);row.appendChild(b);"
+    "row.onclick=function(){nvsNs=n.name;nvsLoadKeys();};l.appendChild(row);});"
+    "}).catch(function(){nvsMsg('load failed');});}"
+    "function nvsLoadKeys(){var nm=$('nvsnsname');if(nm)nm.textContent=nvsNs||'Select a namespace';"
+    "var l=$('nvskeys');var add=$('nvsadd');if(!l)return;"
+    "if(!nvsNs){l.innerHTML='';if(add)add.style.display='none';return;}"
+    "if(add)add.style.display='block';"
+    "fetch('/nvs/keys?store='+nvsStore+'&ns='+encodeURIComponent(nvsNs))"
+    ".then(function(r){return r.json();}).then(function(d){l.innerHTML='';"
+    "if(!d.ok){l.textContent='load failed';return;}"
+    "d.list.forEach(function(k){var row=document.createElement('div');row.className='row';"
+    "var info=document.createElement('div');info.className='fname';"
+    "var t=document.createElement('div');t.textContent=k.key;"
+    "var s=document.createElement('div');s.className='muted sm';s.textContent=k.type+'  '+k.value;"
+    "info.appendChild(t);info.appendChild(s);row.appendChild(info);"
+    "var acts=document.createElement('div');acts.className='acts';"
+    "if(k.type!=='blob'){var eb=document.createElement('button');eb.className='btn sm';eb.textContent='Edit';"
+    "eb.onclick=function(){var v=prompt('Value for '+k.key,k.value);"
+    "if(v===null)return;nvsSet(k.key,k.type,v);};acts.appendChild(eb);}"
+    "var db=document.createElement('button');db.className='btn sm del';db.textContent='Del';"
+    "db.onclick=function(){if(!confirm('Delete '+k.key+'?'))return;nvsDel(k.key);};acts.appendChild(db);"
+    "row.appendChild(acts);l.appendChild(row);});});}"
+    "function nvsSet(key,type,val){nvsMsg('Saving...');"
+    "fetch('/nvs/set?store='+nvsStore+'&ns='+encodeURIComponent(nvsNs)+'&key='+encodeURIComponent(key)"
+    "+'&type='+encodeURIComponent(type)+'&value='+encodeURIComponent(val))"
+    ".then(function(r){if(!r.ok)throw 0;return r.json();})"
+    ".then(function(){nvsMsg('Saved');nvsLoadKeys();nvsLoadNs();})"
+    ".catch(function(){nvsMsg('Save failed');});}"
+    "function nvsDel(key){fetch('/nvs/del?store='+nvsStore+'&ns='+encodeURIComponent(nvsNs)"
+    "+'&key='+encodeURIComponent(key)).then(function(r){return r.json();})"
+    ".then(function(){nvsLoadKeys();nvsLoadNs();}).catch(function(){nvsMsg('Delete failed');});}"
+    "function nvsBoot(){var bs=document.querySelectorAll('#nvssel .seg-tab');"
+    "for(var i=0;i<bs.length;i++)bs[i].onclick=function(){"
+    "for(var j=0;j<bs.length;j++)bs[j].classList.remove('active');this.classList.add('active');"
+    "nvsStore=this.getAttribute('data-nvs');nvsNs='';nvsLoadKeys();nvsLoadNs();};"
+    "var ab=$('nvsaddbtn');if(ab)ab.onclick=function(){var k=$('nvskey').value.trim();"
+    "var t=$('nvstype').value;var v=$('nvsval').value;"
+    "if(!k){nvsMsg('Key name required');return;}nvsSet(k,t,v);"
+    "$('nvskey').value='';$('nvsval').value='';};"
+    "var bk=$('nvsbackup');if(bk)bk.onclick=function(){location.href='/nvs/backup?store='+nvsStore;};"
+    "var jx=$('nvsjson');if(jx)jx.onclick=function(){location.href='/nvs/json?store='+nvsStore;};"
+    "var im=$('nvsimport');if(im)im.onclick=function(){"
+    "if(!confirm('Import nvs_*.json for this store?'))return;"
+    "fetch('/nvs/import?store='+nvsStore).then(function(r){"
+    "nvsMsg(r.ok?'Imported':'Import failed');nvsLoadNs();});};"
+    "var rs=$('nvsrestore');if(rs)rs.onclick=function(){"
+    "if(!confirm('Restore nvs_*.bin image?'))return;"
+    "fetch('/nvs/restore?store='+nvsStore).then(function(r){"
+    "nvsMsg(r.ok?'Restored':'Restore failed');nvsLoadNs();});};"
+    "var en=$('nvserasens');if(en)en.onclick=function(){"
+    "if(!nvsNs){nvsMsg('Select a namespace');return;}"
+    "if(!confirm('Erase namespace '+nvsNs+'?'))return;"
+    "fetch('/nvs/erase?store='+nvsStore+'&ns='+encodeURIComponent(nvsNs))"
+    ".then(function(){nvsLoadKeys();nvsLoadNs();});};"
+    "var ea=$('nvseraseall');if(ea)ea.onclick=function(){"
+    "if(!confirm('Erase the whole store?'))return;"
+    "fetch('/nvs/erase?store='+nvsStore+'&all=1')"
+    ".then(function(){nvsLoadKeys();nvsLoadNs();});};"
+    "nvsLoadNs();}"
     "var q=new URLSearchParams(location.search);if(q.get('tab'))show(q.get('tab'));"
-    "loadNet();"
+    "loadNet();nvsBoot();"
     "</script>");
 
   html += F("</div></body></html>");
@@ -916,9 +1150,8 @@ static void handleFlash()
   server.send(200, "application/json", "{\"ok\":true}");
 }
 
-static void handleNetList()
+static String netListJson()
 {
-  if(!webAuthed()) return;
   String urls[MAX_URLS];
   int n = loadUrlList(urls, MAX_URLS);
   String json = "[";
@@ -928,7 +1161,56 @@ static void handleNetList()
     json += "\"" + jsonEsc(urls[i]) + "\"";
   }
   json += "]";
-  server.send(200, "application/json", json);
+  return json;
+}
+
+static void handleNetList()
+{
+  if(!webAuthed()) return;
+  server.send(200, "application/json", netListJson());
+}
+
+// Add one URL to /update_url.txt. Duplicates are ignored; a full list replaces
+// its last entry, matching the keypad editor on the device.
+static void handleNetAdd()
+{
+  if(!webAuthed()) return;
+  String url = server.arg("url");
+  url.trim();
+  if(!url.startsWith("http://") && !url.startsWith("https://"))
+  {
+    server.send(400, "application/json", "{\"ok\":false,\"err\":\"url\"}");
+    return;
+  }
+
+  String urls[MAX_URLS];
+  int n = loadUrlList(urls, MAX_URLS);
+  bool dup = false;
+  for(int i = 0; i < n; i++)
+    if(urls[i] == url) { dup = true; break; }
+
+  if(!dup)
+  {
+    if(n < MAX_URLS) urls[n++] = url;
+    else urls[MAX_URLS - 1] = url;
+    saveUrlList(urls, n);
+  }
+  server.send(200, "application/json", netListJson());
+}
+
+static void handleNetDel()
+{
+  if(!webAuthed()) return;
+  int idx = server.arg("i").toInt();
+  String urls[MAX_URLS];
+  int n = loadUrlList(urls, MAX_URLS);
+  if(idx >= 0 && idx < n)
+  {
+    for(int i = idx; i < n - 1; i++) urls[i] = urls[i + 1];
+    n--;
+    saveUrlList(urls, n);
+  }
+  server.send(200, "application/json", netListJson());
 }
 
 struct NetFlashJob
@@ -1319,6 +1601,8 @@ static void startWebBackground()
   server.on("/boot", HTTP_GET, handleBoot);
   server.on("/flash", HTTP_GET, handleFlash);
   server.on("/netlist", HTTP_GET, handleNetList);
+  server.on("/netlist/add", HTTP_GET, handleNetAdd);
+  server.on("/netlist/del", HTTP_GET, handleNetDel);
   server.on("/netflash", HTTP_GET, handleNetFlash);
   server.on("/flashstatus", HTTP_GET, handleFlashStatus);
   server.on("/webauth", HTTP_GET, handleWebAuth);
@@ -1326,6 +1610,7 @@ static void startWebBackground()
   server.on("/scan", HTTP_GET, handleScan);
   server.on("/connect", HTTP_GET, handleConnect);
   server.on("/status", HTTP_GET, handleStatus);
+  nvsWebBegin();
 
   if(xTaskCreate(webServerTask, "webui", 6144, nullptr, 1, &webTaskHandle) != pdPASS)
     Serial.println("step: web task create failed");

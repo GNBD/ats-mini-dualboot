@@ -14,15 +14,14 @@
 #include <esp_partition.h>
 #include <esp_flash.h>
 
-#define ENG_TABS 9
+#define ENG_TABS 8
 #define ENG_ROWS 8
 
 static const char *engTabNames[ENG_TABS] = {
-  "SYS", "CPU", "PART", "NVS", "IN", "DISP", "NET", "MISC", "FW"
+  "SYS", "CPU", "PART", "IN", "DISP", "NET", "MISC", "FW"
 };
 static const uint16_t engTabAcc[ENG_TABS] = {
-  COL_ACC, COL_GOLD, COL_WARN, COL_VIOLET, COL_OK, COL_ACC2, COL_ACC,
-  COL_ROSE, COL_OK
+  COL_ACC, COL_GOLD, COL_WARN, COL_OK, COL_ACC2, COL_ACC, COL_ROSE, COL_OK
 };
 
 static int gEngTab = 0;
@@ -496,12 +495,24 @@ static void engPartitionActions(const esp_partition_t *p)
     {
       if(!confirmDialog("ERASE PARTITION", p->label, "This cannot be undone"))
         continue;
-      if(erasePartitionProgress(p, p->label, 0, 100)) uiToast("Erased");
+      if(erasePartitionProgress(p, p->label, 0, 100))
+      {
+        if(p->subtype == ESP_PARTITION_SUBTYPE_APP_OTA_0) clearFwSource(0);
+        else if(p->subtype == ESP_PARTITION_SUBTYPE_APP_OTA_1) clearFwSource(1);
+        uiToast("Erased");
+      }
       else uiWarn("Erase failed");
       delay(700);
     }
     else if(sel == 2) engBackupPartition(p);
-    else if(sel == 3) engWritePartition(p);
+    else if(sel == 3)
+    {
+      if(engWritePartition(p))
+      {
+        if(p->subtype == ESP_PARTITION_SUBTYPE_APP_OTA_0) clearFwSource(0);
+        else if(p->subtype == ESP_PARTITION_SUBTYPE_APP_OTA_1) clearFwSource(1);
+      }
+    }
   }
 }
 
@@ -802,140 +813,6 @@ static String engNvsValue(const char *part, const String &ns, const String &key,
   return v;
 }
 
-static void engNvsEdit(const char *part, const String &ns, const String &key,
-                       nvs_type_t t, const String &current)
-{
-  if(t == NVS_TYPE_BLOB)
-  {
-    uiWarn("Blob is read only");
-    return;
-  }
-
-  String value;
-  if(!runTextInput("NVS VALUE", current, value, nullptr, true)) return;
-
-  if(!prefs.begin(ns.c_str(), false, part))
-  {
-    uiWarn("Open failed");
-    return;
-  }
-  switch(t)
-  {
-    case NVS_TYPE_STR: prefs.putString(key.c_str(), value); break;
-    case NVS_TYPE_U8:  prefs.putUChar(key.c_str(), (uint8_t)value.toInt()); break;
-    case NVS_TYPE_I8:  prefs.putChar(key.c_str(), (int8_t)value.toInt()); break;
-    case NVS_TYPE_U16: prefs.putUShort(key.c_str(), (uint16_t)value.toInt()); break;
-    case NVS_TYPE_I16: prefs.putShort(key.c_str(), (int16_t)value.toInt()); break;
-    case NVS_TYPE_U32: prefs.putUInt(key.c_str(), (uint32_t)value.toInt()); break;
-    case NVS_TYPE_I32: prefs.putInt(key.c_str(), (int)value.toInt()); break;
-    case NVS_TYPE_U64: prefs.putULong64(key.c_str(), (uint64_t)value.toInt()); break;
-    case NVS_TYPE_I64: prefs.putLong64(key.c_str(), (int64_t)value.toInt()); break;
-    default: break;
-  }
-  prefs.end();
-  uiToast("Saved");
-  delay(600);
-}
-
-static void engNvsKey(const char *part, const String &ns, const String &key,
-                      nvs_type_t t)
-{
-  static String items[4];
-  static const char *pick[4];
-
-  for(;;)
-  {
-    String val = engNvsValue(part, ns, key, t);
-    items[0] = String("Value: ") + val;
-    items[1] = String("Type:  ") + engNvsTypeName(t);
-    items[2] = "Edit";
-    items[3] = "Delete key";
-    for(int i = 0; i < 4; i++) pick[i] = items[i].c_str();
-
-    int sel = ghRunList("NVS KEY", key.c_str(), pick, 4);
-    if(sel < 0) return;
-    if(sel == 2)
-    {
-      engNvsEdit(part, ns, key, t, val);
-    }
-    else if(sel == 3)
-    {
-      if(!confirmDialog("DELETE KEY", key.c_str(), "This cannot be undone"))
-        continue;
-      if(prefs.begin(ns.c_str(), false, part))
-      {
-        prefs.remove(key.c_str());
-        prefs.end();
-      }
-      uiToast("Deleted");
-      delay(600);
-      return;
-    }
-  }
-}
-
-static void engNvsNamespace(const char *part, const String &ns)
-{
-  static String names[24];
-  static nvs_type_t types[24];
-  static String labels[24];
-  static const char *pick[24];
-
-  for(;;)
-  {
-    int count = engNvsKeys(part, ns, names, types, 24);
-    // "Erase namespace" is offered as the first row.
-    labels[0] = "<erase namespace>";
-    pick[0] = labels[0].c_str();
-    for(int i = 0; i < count; i++)
-    {
-      labels[i + 1] = names[i] + "  [" + engNvsTypeName(types[i]) + "]";
-      pick[i + 1] = labels[i + 1].c_str();
-    }
-
-    int sel = ghRunList("NVS", ns.c_str(), pick, count + 1);
-    if(sel < 0) return;
-
-    if(sel == 0)
-    {
-      if(!confirmDialog("ERASE NAMESPACE", ns.c_str(),
-                        "All keys are deleted"))
-        continue;
-      nvs_handle_t h;
-      if(nvs_open_from_partition(part, ns.c_str(), NVS_READWRITE, &h) == ESP_OK)
-      {
-        nvs_erase_all(h);
-        nvs_commit(h);
-        nvs_close(h);
-      }
-      uiToast("Namespace erased");
-      delay(700);
-      continue;
-    }
-
-    engNvsKey(part, ns, names[sel - 1], types[sel - 1]);
-  }
-}
-
-static void engNvsBrowse(const char *part, const char *title)
-{
-  static String namespaces[12];
-  static const char *pick[12];
-
-  // Partition-level NVS must be open before the iterator can run; the call is
-  // a no-op when Preferences already initialized it.
-  nvs_flash_init_partition(part);
-
-  String hint = String(title) + " namespaces";
-  int count = engNvsNamespaces(part, namespaces, 12);
-  if(count == 0) { uiWarn("No namespaces"); return; }
-  for(int i = 0; i < count; i++) pick[i] = namespaces[i].c_str();
-
-  int sel = ghRunList("NVS", hint.c_str(), pick, count);
-  if(sel < 0) return;
-  engNvsNamespace(part, namespaces[sel]);
-}
-
 // The app slots each have their own NVS region (DES), but the running table
 // only exposes one of them as "settings". Re-register the same label on the
 // other region so the normal NVS API (and editor) works there too, then put
@@ -957,45 +834,6 @@ static void engNvsRestoreEnv()
 {
   nvs_flash_deinit_partition("settings");
   nvs_flash_init_partition("settings");
-}
-
-static void engNvs()
-{
-  static String labels[3];
-  static const char *pick[3];
-  char b[32];
-
-  snprintf(b, sizeof(b), "App env0 0x%06X", (unsigned)DES_SETTINGS_ENV0);
-  labels[1] = b;
-  snprintf(b, sizeof(b), "App env1 0x%06X", (unsigned)DES_SETTINGS_ENV1);
-  labels[2] = b;
-
-  for(;;)
-  {
-    labels[0] = "Recovery rec_settings";
-    pick[0] = labels[0].c_str();
-    pick[1] = labels[1].c_str();
-    pick[2] = labels[2].c_str();
-
-    int sel = ghRunList("NVS", "Choose NVS store", pick, 3);
-    if(sel < 0) return;
-
-    if(sel == 0)
-    {
-      engNvsBrowse(STORAGE_PARTITION, "rec_settings");
-      continue;
-    }
-
-    uint32_t addr = (sel == 1) ? DES_SETTINGS_ENV0 : DES_SETTINGS_ENV1;
-    if(!engNvsUseEnv(addr))
-    {
-      uiWarn("Cannot open this region");
-      engNvsRestoreEnv();
-      continue;
-    }
-    engNvsBrowse("settings", addr == DES_SETTINGS_ENV0 ? "app env0" : "app env1");
-    engNvsRestoreEnv();
-  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1617,11 +1455,10 @@ static void runEngineering()
       if(gEngTab == 0) engSys();
       else if(gEngTab == 1) engCpu();
       else if(gEngTab == 2) engPart();
-      else if(gEngTab == 3) engNvs();
-      else if(gEngTab == 4) engInput();
-      else if(gEngTab == 5) engDisp();
-      else if(gEngTab == 6) engNet();
-      else if(gEngTab == 7) engMisc();
+      else if(gEngTab == 3) engInput();
+      else if(gEngTab == 4) engDisp();
+      else if(gEngTab == 5) engNet();
+      else if(gEngTab == 6) engMisc();
       else engFw();
       engDrawTabs(gEngTab);
     }

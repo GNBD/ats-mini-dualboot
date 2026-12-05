@@ -25,6 +25,9 @@
 #define GH_MAX_ASSETS   6
 #define GH_MAX_SEARCH   8
 
+// Repository search is hidden for now; flip to 1 to bring the row back.
+#define GH_SHOW_SEARCH 0
+
 // One release (tag + date) from the Atom feed, and the .bin assets of the
 // release the user actually opened. Static because both lists are shared by
 // every screen of the hub and must not be rebuilt on each redraw.
@@ -155,13 +158,10 @@ static int ghLoadRepos(String *repos, int maxCount)
 }
 
 // ---------------------------------------------------------------------------
-// Repository search
-//
-// The repository list is a curated file; the search is the escape hatch for
-// everything else. "owner/repo" (or a full github.com URL) skips the network
-// entirely, anything else goes through the REST search endpoint.
+// Repository search (hidden while GH_SHOW_SEARCH is 0)
 // ---------------------------------------------------------------------------
 
+#if GH_SHOW_SEARCH
 static int gGhHitCount = 0;
 static String gGhHit[GH_MAX_SEARCH];
 static int gGhSearchStatus = 0;
@@ -247,6 +247,7 @@ static bool ghSearchRepos(const String &query)
   cJSON_Delete(root);
   return gGhHitCount > 0;
 }
+#endif  // GH_SHOW_SEARCH
 
 // ---------------------------------------------------------------------------
 // Releases — web endpoints, not the API
@@ -492,7 +493,8 @@ static void ghDrawRow(const char *item, const char *meta, int row,
 // list teal, release list gold, .bin list green.
 static void ghDrawList(const char *title, const char *hint,
                        const char **items, const char **metas, int count,
-                       int selected, int failIdx, uint16_t acc)
+                       int selected, int failIdx, uint16_t acc,
+                       const uint16_t *rowAcc = nullptr)
 {
   gSprite.fillScreen(COL_BG);
   drawHeader(title);
@@ -507,7 +509,23 @@ static void ghDrawList(const char *title, const char *hint,
   for(int i = start; i < end; i++)
   {
     const char *meta = (i == failIdx) ? "FAILED" : (metas ? metas[i] : nullptr);
-    ghDrawRow(items[i], meta, i - start, i == selected, i == failIdx, 0, acc);
+    uint16_t a = rowAcc ? rowAcc[i] : acc;
+    ghDrawRow(items[i], meta, i - start, i == selected, i == failIdx, 0, a);
+  }
+
+  // Thin scrollbar on the right edge, like the repository cards.
+  if(count > FILE_PAGE_SIZE)
+  {
+    const int tx = 314, tw = 3, ty = 48;
+    const int th = FILE_PAGE_SIZE * 25 - 2;
+    int pages = (count + FILE_PAGE_SIZE - 1) / FILE_PAGE_SIZE;
+    gSprite.fillRoundRect(tx, ty, tw, th, 1, COL_TRACK);
+    int thumbH = th / pages;
+    if(thumbH < 14) thumbH = 14;
+    int span = th - thumbH;
+    int pageMax = pages - 1;
+    int thumbY = ty + (pageMax > 0 ? span * page / pageMax : 0);
+    gSprite.fillRoundRect(tx, thumbY, tw, thumbH, 1, acc);
   }
 
   char pageBuf[32] = "";
@@ -524,16 +542,14 @@ static void ghDrawList(const char *title, const char *hint,
   gSprite.pushSprite(0, 0);
 }
 
-// Like runChoice(), but without its 15 item cap (the repository list is
-// longer) and with one row that can be marked as failed in red.
-static int ghRunListEx(const char *title, const char *hint,
-                       const char **items, const char **metas, int count,
-                       int failIdx = -1, uint16_t acc = COL_ACC)
+static int ghRunListCore(const char *title, const char *hint,
+                         const char **items, const char **metas, int count,
+                         int failIdx, uint16_t acc, const uint16_t *rowAcc)
 {
   if(count <= 0) return -1;
 
   int selected = 0;
-  ghDrawList(title, hint, items, metas, count, selected, failIdx, acc);
+  ghDrawList(title, hint, items, metas, count, selected, failIdx, acc, rowAcc);
 
   // Marquee for a focused row wider than its box, as in runChoice().
   int32_t scroll = 0;
@@ -549,7 +565,7 @@ static int ghRunListEx(const char *title, const char *hint,
       if(selected < 0) selected += count;
       scroll = 0;
       scrollAt = millis();
-      ghDrawList(title, hint, items, metas, count, selected, failIdx, acc);
+      ghDrawList(title, hint, items, metas, count, selected, failIdx, acc, rowAcc);
     }
 
     const char *meta = (selected == failIdx) ? "FAILED"
@@ -567,8 +583,9 @@ static int ghRunListEx(const char *title, const char *hint,
       scroll += step;
       if(scroll > width + 5) scroll = 0;
       int page = selected / FILE_PAGE_SIZE;
+      uint16_t a = rowAcc ? rowAcc[selected] : acc;
       ghDrawRow(items[selected], meta, selected - page * FILE_PAGE_SIZE,
-                true, selected == failIdx, scroll, acc);
+                true, selected == failIdx, scroll, a);
       gSprite.pushSprite(0, 0);
     }
 
@@ -577,6 +594,24 @@ static int ghRunListEx(const char *title, const char *hint,
     if(ev == BTN_HOLD) return -1;
     delay(10);
   }
+}
+
+// Like runChoice(), but without its 15 item cap (the repository list is
+// longer) and with one row that can be marked as failed in red.
+static int ghRunListEx(const char *title, const char *hint,
+                       const char **items, const char **metas, int count,
+                       int failIdx = -1, uint16_t acc = COL_ACC)
+{
+  return ghRunListCore(title, hint, items, metas, count, failIdx, acc, nullptr);
+}
+
+// Same list with a colour per row (NVS keys vs tools).
+static int ghRunListAcc(const char *title, const char *hint,
+                        const char **items, const char **metas, int count,
+                        const uint16_t *rowAcc)
+{
+  return ghRunListCore(title, hint, items, metas, count, -1,
+                       rowAcc ? rowAcc[0] : COL_ACC, rowAcc);
 }
 
 // Plain list without the metadata column, kept for the engineering screens.
@@ -674,6 +709,7 @@ static bool ghDisclaimer()
   }
 }
 
+#if GH_SHOW_SEARCH
 // Search screen: text input -> REST search -> result list. A bare
 // "owner/repo" is accepted directly without a network call. Returns true with
 // `out` set to the chosen repository.
@@ -727,6 +763,361 @@ static bool ghRunSearch(String &out)
   out = gGhHit[sel];
   return true;
 }
+#endif  // GH_SHOW_SEARCH
+
+// ---------------------------------------------------------------------------
+// Repository cards: stars, last release age, release count, latest tag
+// ---------------------------------------------------------------------------
+
+#define GH_REPO_PAGE 3
+#define GH_REPO_ROW_H 36
+#define GH_REPO_TOP 24
+#define GH_ROW_W 296
+
+struct GhRepoInfo
+{
+  String name;                 // repository this entry belongs to
+  bool tried = false;
+  int releases = -1;
+  String tag;
+  String date;                 // YYYY-MM-DD of the latest release
+};
+
+static GhRepoInfo gRepoInfo[GH_MAX_REPOS + 1];
+
+// Small NVS cache so a repository's details survive a reboot.
+static uint32_t ghRepoKey(const String &repo)
+{
+  uint32_t h = 2166136261u;    // FNV-1a
+  for(size_t i = 0; i < repo.length(); i++)
+  {
+    h ^= (uint8_t)repo[i];
+    h *= 16777619u;
+  }
+  return h;
+}
+
+static bool ghCacheGet(const String &repo, GhRepoInfo &info)
+{
+  if(!prefs.begin("ghinfo", true, STORAGE_PARTITION)) return false;
+  char key[12];
+  snprintf(key, sizeof(key), "r%08X", (unsigned)ghRepoKey(repo));
+  String v = prefs.getString(key, "");
+  prefs.end();
+  if(v.length() == 0) return false;
+
+  int p1 = v.indexOf('|');
+  int p2 = (p1 < 0) ? -1 : v.indexOf('|', p1 + 1);
+  if(p2 < 0) return false;
+  info.tag = v.substring(0, p1);
+  info.date = v.substring(p1 + 1, p2);
+  info.releases = v.substring(p2 + 1).toInt();
+  info.name = repo;
+  info.tried = true;
+  return true;
+}
+
+static void ghCachePut(const String &repo, const GhRepoInfo &info)
+{
+  if(!info.tried || info.tag.length() == 0) return;  // keep failures retryable
+  if(!prefs.begin("ghinfo", false, STORAGE_PARTITION)) return;
+  char key[12];
+  snprintf(key, sizeof(key), "r%08X", (unsigned)ghRepoKey(repo));
+  prefs.putString(key, info.tag + "|" + info.date + "|" + String(info.releases));
+  prefs.end();
+}
+
+static bool ghHttpGet(const String &url, String &out, int timeoutMs)
+{
+  HTTPClient http;
+  http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+  http.setTimeout(timeoutMs);
+  if(!http.begin(url)) return false;
+  http.addHeader("User-Agent", "ats-mini-dbfm");
+  int code = http.GET();
+  if(code != HTTP_CODE_OK)
+  {
+    http.end();
+    return false;
+  }
+  out = http.getString();
+  http.end();
+  return out.length() > 0;
+}
+
+// "2026-12-01" -> "3d ago". Falls back to the raw date without a clock.
+static String ghAgeFromDate(const String &date)
+{
+  if(date.length() != 10) return date;
+  time_t now = time(nullptr);
+  if(now < 1600000000L) return date;
+
+  struct tm t = {};
+  t.tm_year = atoi(date.substring(0, 4).c_str()) - 1900;
+  t.tm_mon = atoi(date.substring(5, 7).c_str()) - 1;
+  t.tm_mday = atoi(date.substring(8, 10).c_str());
+  time_t then = mktime(&t);
+  long days = (long)((now - then) / 86400L);
+  if(days < 0) days = 0;
+
+  char b[12];
+  if(days < 1) snprintf(b, sizeof(b), "today");
+  else if(days < 7) snprintf(b, sizeof(b), "%ldd ago", days);
+  else if(days < 30) snprintf(b, sizeof(b), "%ldw ago", days / 7);
+  else if(days < 365) snprintf(b, sizeof(b), "%ldmo ago", days / 30);
+  else snprintf(b, sizeof(b), "%ldy ago", days / 365);
+  return String(b);
+}
+
+// The repo page embeds the star count in its JSON payload. Read it off the
+// stream instead of buffering the whole (large) page.
+
+static void ghFetchRepoInfo(const String &repo, GhRepoInfo &info)
+{
+  info.name = repo;
+  info.tried = true;
+  info.releases = -1;
+  info.tag = "";
+  info.date = "";
+
+  String body;
+  if(ghHttpGet("https://github.com/" + repo + "/releases.atom", body, 5000))
+  {
+    int pos = 0, count = 0;
+    String tag, date;
+    while(count < 10)
+    {
+      int from = body.indexOf("<entry>", pos);
+      if(from < 0) break;
+      int to = body.indexOf("</entry>", from);
+      if(to < 0) break;
+      String entry = body.substring(from, to);
+      pos = to + 8;
+      if(count == 0)
+      {
+        int l = entry.indexOf("releases/tag/");
+        if(l >= 0)
+        {
+          int s = l + 13;
+          int e = entry.indexOf('"', s);
+          if(e > s) tag = entry.substring(s, e);
+        }
+        int u = entry.indexOf("<updated>");
+        if(u >= 0)
+        {
+          int s = u + 9;
+          int e = entry.indexOf('<', s);
+          if(e - s >= 10) date = entry.substring(s, s + 10);
+        }
+      }
+      count++;
+    }
+    if(tag.length())
+    {
+      info.tag = ghUnescape(tag);
+      info.releases = count;               // the feed lists at most 10
+      info.date = date;
+    }
+  }
+}
+
+// Details are fetched on a background task so the encoder never blocks on a
+// TLS request while the list is on screen.
+static SemaphoreHandle_t gGhLock = nullptr;
+static TaskHandle_t gGhTask = nullptr;
+static String *gGhRepos = nullptr;
+static volatile int gGhRepoCount = 0;
+static volatile int gGhReq = -1;
+static volatile bool gGhDirty = false;
+
+static void ghInfoTask(void *)
+{
+  for(;;)
+  {
+    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+    int idx = gGhReq;
+    if(idx < 0 || !gGhRepos || idx >= gGhRepoCount) continue;
+
+    String repo = gGhRepos[idx];
+    GhRepoInfo tmp;
+    ghFetchRepoInfo(repo, tmp);
+    if(gGhLock && xSemaphoreTake(gGhLock, pdMS_TO_TICKS(300)) == pdTRUE)
+    {
+      gRepoInfo[idx] = tmp;
+      xSemaphoreGive(gGhLock);
+    }
+    ghCachePut(repo, tmp);
+    gGhDirty = true;
+    gGhReq = -1;
+  }
+}
+
+static void ghInfoTaskStart()
+{
+  if(gGhTask) return;
+  gGhLock = xSemaphoreCreateMutex();
+  xTaskCreatePinnedToCore(ghInfoTask, "ghinfo", 10240, nullptr, 1, &gGhTask, 0);
+}
+
+static void ghRepoDetail(const GhRepoInfo &info, char *buf, size_t n)
+{
+  buf[0] = 0;
+  String age = ghAgeFromDate(info.date);
+  if(age.length()) snprintf(buf, n, "%s", age.c_str());
+  if(info.releases >= 0)
+  {
+    size_t l = strlen(buf);
+    if(info.releases >= 10) snprintf(buf + l, n - l, "%sRel 10+", l ? " | " : "");
+    else snprintf(buf + l, n - l, "%sRel %d", l ? " | " : "", info.releases);
+  }
+}
+
+static void ghDrawRepoList(String *repos, int count, int selected)
+{
+  if(gGhLock) xSemaphoreTake(gGhLock, portMAX_DELAY);
+  gSprite.fillScreen(COL_BG);
+  drawHeader("GITHUB");
+
+  int page = selected / GH_REPO_PAGE;
+  int start = page * GH_REPO_PAGE;
+  int end = start + GH_REPO_PAGE;
+  if(end > count) end = count;
+
+  for(int i = start; i < end; i++)
+  {
+    int y = GH_REPO_TOP + (i - start) * (GH_REPO_ROW_H + 4);
+    bool on = (i == selected);
+    uint16_t bg = on ? COL_HL : COL_PANEL;
+    gSprite.fillRoundRect(8, y, GH_ROW_W, GH_REPO_ROW_H, 7, bg);
+    gSprite.drawRoundRect(8, y, GH_ROW_W, GH_REPO_ROW_H, 7, on ? COL_ACC : COL_LINE);
+
+    GhRepoInfo &info = gRepoInfo[i];
+    bool have = info.tried && info.name == repos[i];
+    int badgeW = 0;
+    if(have && info.tag.length())
+    {
+      badgeW = gSprite.textWidth(info.tag.c_str(), FONT_TINY) + 12;
+      int bx = 8 + GH_ROW_W - badgeW - 6;
+      uint16_t bbg = on ? COL_PANEL : COL_PANEL2;
+      gSprite.fillRoundRect(bx, y + 2, badgeW, 12, 6, bbg);
+      gSprite.drawRoundRect(bx, y + 2, badgeW, 12, 6, on ? COL_ACC : COL_LINE);
+      gSprite.setTextDatum(TC_DATUM);
+      gSprite.setTextColor(on ? COL_ACC : COL_MUTED, bbg);
+      gSprite.drawString(info.tag.c_str(), bx + badgeW / 2, y + 3, FONT_TINY);
+      gSprite.setTextDatum(TL_DATUM);
+    }
+
+    char detail[64];
+    if(have) ghRepoDetail(info, detail, sizeof(detail));
+    else detail[0] = 0;
+
+    gSprite.setTextDatum(TL_DATUM);
+    gSprite.setTextColor(on ? COL_ACC : COL_TEXT, bg);
+    gSprite.setClipRect(16, y + 2, GH_ROW_W - 10 - badgeW - 6, 16);
+    gSprite.drawString(repos[i].c_str(), 16, y + 3, FONT_SMALL);
+    gSprite.clearClipRect();
+
+    if(detail[0])
+    {
+      gSprite.setTextColor(COL_MUTED, bg);
+      gSprite.setClipRect(16, y + 19, GH_ROW_W - 22, 13);
+      gSprite.drawString(detail, 16, y + 19, FONT_TINY);
+      gSprite.clearClipRect();
+    }
+  }
+
+  // Scrollbar: thumb size tracks how much of the list is on screen.
+  const int trackX = 310, trackW = 4;
+  const int trackY = GH_REPO_TOP;
+  const int trackH = GH_REPO_PAGE * GH_REPO_ROW_H + (GH_REPO_PAGE - 1) * 4;
+  gSprite.fillRoundRect(trackX, trackY, trackW, trackH, 2, COL_TRACK);
+  if(count > GH_REPO_PAGE)
+  {
+    int thumbH = trackH * GH_REPO_PAGE / count;
+    if(thumbH < 16) thumbH = 16;
+    int span = trackH - thumbH;
+    int maxStart = count - GH_REPO_PAGE;
+    int thumbY = trackY + (maxStart > 0 ? span * start / maxStart : 0);
+    gSprite.fillRoundRect(trackX, thumbY, trackW, thumbH, 2, COL_ACC);
+  }
+  else
+  {
+    gSprite.fillRoundRect(trackX, trackY, trackW, trackH, 2, COL_ACC);
+  }
+
+  char cnt[16];
+  snprintf(cnt, sizeof(cnt), "%d/%d", selected + 1, count);
+  uiHintBar(cnt, "CLICK=OPEN  HOLD=BACK");
+  if(gGhLock) xSemaphoreGive(gGhLock);
+  gSprite.pushSprite(0, 0);
+}
+
+// First repository on the visible page whose details are not loaded yet.
+static int ghVisiblePending(String *repos, int count, int selected)
+{
+  int start = (selected / GH_REPO_PAGE) * GH_REPO_PAGE;
+  int end = start + GH_REPO_PAGE;
+  if(end > count) end = count;
+  for(int i = start; i < end; i++)
+    if(!(gRepoInfo[i].tried && gRepoInfo[i].name == repos[i])) return i;
+  return -1;
+}
+
+static int ghRunRepoList(String *repos, int count)
+{
+  if(count <= 0) return -1;
+
+  ghInfoTaskStart();
+  gGhRepos = repos;
+  gGhRepoCount = count;
+
+  int selected = 0;
+  ghDrawRepoList(repos, count, selected);
+
+  while(true)
+  {
+    if(gGhDirty)
+    {
+      gGhDirty = false;
+      ghDrawRepoList(repos, count, selected);
+    }
+
+    int8_t d = readEncoder();
+    if(d)
+    {
+      selected = (selected + d) % count;
+      if(selected < 0) selected += count;
+      ghDrawRepoList(repos, count, selected);
+    }
+
+    BtnEvent ev = readButtonEvent();
+    if(ev == BTN_CLICK) return selected;
+    if(ev == BTN_HOLD) return -1;
+
+    // Queue one uncached row for the background task; no network here.
+    if(gGhReq < 0)
+    {
+      int pending = ghVisiblePending(repos, count, selected);
+      if(pending >= 0)
+      {
+        bool cached = false;
+        if(gGhLock && xSemaphoreTake(gGhLock, pdMS_TO_TICKS(50)) == pdTRUE)
+        {
+          cached = ghCacheGet(repos[pending], gRepoInfo[pending]);
+          xSemaphoreGive(gGhLock);
+        }
+        if(cached) gGhDirty = true;
+        else
+        {
+          gGhReq = pending;
+          xTaskNotifyGive(gGhTask);
+        }
+      }
+    }
+
+    delay(10);
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Hub
@@ -775,43 +1166,9 @@ static void ghRunHub(int targetSlot, const String &prefRepo)
   {
     if(repoSel < 0)
     {
-      // Search sits on top, the curated list below it. The SEARCH tag keeps
-      // the two kinds of row apart at a glance.
-      static String menuLabels[GH_MAX_REPOS + 1];
-      static const char *menuPick[GH_MAX_REPOS + 1];
-      static const char *menuMeta[GH_MAX_REPOS + 1];
-      menuLabels[0] = "Search GitHub...";
-      menuPick[0] = menuLabels[0].c_str();
-      menuMeta[0] = "SEARCH";
-      for(int i = 0; i < repoCount; i++)
-      {
-        menuLabels[i + 1] = repos[i];
-        menuPick[i + 1] = menuLabels[i + 1].c_str();
-        menuMeta[i + 1] = nullptr;
-      }
-
-      int sel = ghRunListEx("GITHUB", "Repository:", menuPick, menuMeta,
-                            repoCount + 1);
+      int sel = ghRunRepoList(repos, repoCount);
       if(sel < 0) return;                   // one level up: the source list
-
-      if(sel == 0)
-      {
-        String hit;
-        if(!ghRunSearch(hit)) continue;     // back to the repository list
-
-        int found = -1;
-        for(int i = 0; i < repoCount; i++)
-          if(repos[i] == hit) { found = i; break; }
-        if(found < 0)
-        {
-          // Keep the searched repository in this session's list; when the
-          // list is full it takes the last slot.
-          found = (repoCount < GH_MAX_REPOS) ? repoCount++ : repoCount - 1;
-          repos[found] = hit;
-        }
-        repoSel = found;
-      }
-      else repoSel = sel - 1;
+      repoSel = sel;
     }
 
     // The feed is fetched once per repository per visit: backing out of the
@@ -903,8 +1260,23 @@ static void ghRunHub(int targetSlot, const String &prefRepo)
       }
 
       String fname = gGhAsset[binSel].name;
+
+      // The slot is chosen after the file, so the flow is source -> repo ->
+      // release -> .bin -> slot. Update Check already knows the slot.
+      int slot = targetSlot;
+      if(slot < 0)
+      {
+        static const char *slotNames[] = {"App0", "App1"};
+        static const int slotIcons[] = {ICON_SLOT0, ICON_SLOT1};
+        static const uint16_t slotAccs[] = {COL_OK, COL_VIOLET};
+        slot = runTileChoice("FIRMWARE", "Select target slot:",
+                             "CLICK=OPEN  HOLD=BACK",
+                             slotNames, slotIcons, slotAccs, 2);
+        if(slot < 0) continue;              // one step back: the .bin list
+      }
+
       if(!firmwareConfirmModal("GitHub Flash", fname, gGhAsset[binSel].size,
-                               targetSlot, "Source URL:", gGhAsset[binSel].url))
+                               slot, "Source URL:", gGhAsset[binSel].url))
         continue;                           // redrawn by the next ghRunList
 
       if(!downloadToFile(gGhAsset[binSel].url, fname))
@@ -917,7 +1289,7 @@ static void ghRunHub(int targetSlot, const String &prefRepo)
       }
 
       gFlashBusy = true;
-      bool ok = flashFirmware(fname, targetSlot);
+      bool ok = flashFirmware(fname, slot);
       gFlashBusy = false;
       if(!ok)
       {
@@ -927,14 +1299,14 @@ static void ghRunHub(int targetSlot, const String &prefRepo)
 
       // The hub is the only path that knows the release tag, so the slot's
       // provenance is recorded here, just before the reboot.
-      saveFwTag((uint8_t)targetSlot, repos[repoSel], rel.tag);
-      if(!setBootSlot(targetSlot))
+      saveFwTag((uint8_t)slot, repos[repoSel], rel.tag);
+      if(!setBootSlot(slot))
       {
         uiWarn("Could not select boot slot");
         continue;
       }
       LittleFS.remove("/" + fname);         // temporary cache, as with Network
-      otaSetTarget(targetSlot);
+      otaSetTarget(slot);
       gOta.step = 3;
       gOta.failStep = -1;
       gOta.got = gOta.total;

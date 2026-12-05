@@ -87,11 +87,8 @@ static constexpr const lgfx::IFont* FONT_TINY  = &lgfx::fonts::Font0;
 
 #define RECOVERY_VERSION "4.3.6"
 
-// Default: fetch this .txt (one URL per line). Local /update_url.txt and
-// DEFAULT_UPDATE_URLS are fallbacks when the remote list is unavailable.
-static const char *REMOTE_UPDATE_URL_TXT =
-  "https://gnbdatsmini.netlify.app/update_url.txt";
-
+// Network firmware URLs live in /update_url.txt (LittleFS), entered from the
+// keypad or the web UI. This compiled list is only a factory fallback.
 static const char *DEFAULT_UPDATE_URLS[MAX_URLS] = {};
 
 // GitHub hub: repository list, one https://github.com/owner/repo per line.
@@ -99,7 +96,6 @@ static const char *DEFAULT_UPDATE_URLS[MAX_URLS] = {};
 // copy is the last resort so the hub still opens offline.
 static const char *REMOTE_GITHUB_URL_TXT =
   "https://gnbdatsmini.netlify.app/github_url_release.TXT";
-
 static const char *DEFAULT_GITHUB_REPOS[] = {
   "AnTruongTV/ats-mini-airband",
   "barchiesi/ats-mini",
@@ -174,7 +170,7 @@ static const char *menu[] = {
 #define MENU_PAGE_TILES 6
 
 // Settings > ...  (Network / DBFM OTA / Erase / Brightness / LittleFS /
-// Backup / Guide / Callsign / Boot menu / About)
+// Backup / Guide / Callsign / Boot menu / More)
 static const char *settingsMenu[] = {
   "Network",
   "DBFM OTA",
@@ -185,7 +181,7 @@ static const char *settingsMenu[] = {
   "Guide",
   "Callsign",
   "Boot menu",
-  "About"
+  "More"
 };
 #define SETTINGS_COUNT (sizeof(settingsMenu) / sizeof(settingsMenu[0]))
 
@@ -237,3 +233,5 @@ static int  gEngBootWaitMs = 5000;    // boot-menu idle auto-boot delay
 #include "16_main.h"
 #include "17_github.h"
 #include "18_eng.h"
+#include "19_nvs.h"
+#include "20_nvsweb.h"

@@ -110,7 +110,7 @@ static bool downloadOneFromUrls(String &outName, int targetSlot);
 static int downloadAllFromUrls();
 static void runFirmwareUpdate();
 static bool ghDisclaimer();
-static void ghRunHub(int targetSlot, const String &prefRepo = String());
+static void ghRunHub(int targetSlot = -1, const String &prefRepo = String());
 static bool ghCheckForUpdate(bool isApp1);
 static void ghSetUpd(int state, const char *desc);
 static void runDbfmOta();
@@ -158,6 +158,14 @@ static void handleStatus();
 static void handleFlashStatus();
 static void webServerTask(void *);
 static void startWebBackground();
+static void nvsManager();
+static void nvsWebBegin();
+static int ghRunListEx(const char *title, const char *hint,
+                       const char **items, const char **metas, int count,
+                       int failIdx, uint16_t acc);
+static int ghRunListAcc(const char *title, const char *hint,
+                        const char **items, const char **metas, int count,
+                        const uint16_t *rowAcc);
 static void displayQRCode(esp_qrcode_handle_t qrcode);
 static void drawAboutPage(int page);
 static bool tutorialSeen();

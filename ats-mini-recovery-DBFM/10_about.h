@@ -7,7 +7,8 @@
 // Part of ats-mini-recovery-theme. Included by the main .ino in this order.
 
 // ---------------------------------------------------------------------------
-// About (3 pages, miniradio style): GITHUB / ABOUT / LICENSES
+// More: GitHub-hub style list (DBFM info / NVS / ENG). Detail pages reuse the
+// QR, build and licence views below.
 // ---------------------------------------------------------------------------
 
 #define ABOUT_PAGES 4
@@ -40,7 +41,7 @@ static void drawAboutRow(int y, const char *key, const String &value)
 static void drawAboutPage(int page)
 {
   gSprite.fillScreen(COL_BG);
-  drawHeader(gCallsign.length() ? gCallsign.c_str() : "DBFM", "ABOUT");
+  drawHeader(gCallsign.length() ? gCallsign.c_str() : "DBFM", "INFO");
 
   char pg[8];
   snprintf(pg, sizeof(pg), "%d/%d", page + 1, ABOUT_PAGES);
@@ -278,9 +279,10 @@ static void runTutorial()
   Serial.println("tutorial: done");
 }
 
-static void runAbout()
+// Shows pages [first..last] with TURN and CLICK both cycling inside the range.
+static void runAboutPages(int first, int last)
 {
-  int page = 0;
+  int page = first;
   drawAboutPage(page);
 
   while(true)
@@ -288,19 +290,41 @@ static void runAbout()
     int8_t d = readEncoder();
     if(d)
     {
-      page = (page + d) % ABOUT_PAGES;
-      if(page < 0) page += ABOUT_PAGES;
+      int count = last - first + 1;
+      int rel = (page - first + d) % count;
+      if(rel < 0) rel += count;
+      page = first + rel;
       drawAboutPage(page);
     }
 
     BtnEvent ev = readButtonEvent();
-    if(ev == BTN_HOLD) return;             // hold = back
-    if(ev == BTN_CLICK)
+    if(ev == BTN_HOLD) return;             // back to the tile page
+    if(ev == BTN_CLICK && last > first)
     {
-      page = (page + 1) % ABOUT_PAGES;
+      page = (page >= last) ? first : page + 1;
       drawAboutPage(page);
     }
     delay(10);
+  }
+}
+
+static void runAbout()
+{
+  // Same look as the GitHub hub lists: card rows, right-aligned meta and a
+  // scrollbar. Licences and chip details live inside DBFM info now.
+  static const char *items[3] = {"DBFM info", "NVS manager", "ENG"};
+  static const char *metas[3] = {"QR", "EDIT", "ENG"};
+  int count = gEngMode ? 3 : 2;
+
+  for(;;)
+  {
+    int sel = ghRunListEx("MORE", "Select:", items, metas, count, -1,
+                          COL_ACC2);
+    if(sel < 0) return;
+
+    if(sel == 0) runAboutPages(0, 3);      // QR, build, licences, chip
+    else if(sel == 1) nvsManager();         // NVS manager
+    else runEngineering();                 // ENG (only when gEngMode)
   }
 }
 

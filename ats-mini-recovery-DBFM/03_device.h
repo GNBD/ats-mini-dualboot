@@ -303,6 +303,16 @@ static void saveFwTag(uint8_t slot, const String &repo, const String &tag)
   prefs.end();
 }
 
+// Any flash that does not come from the GitHub hub drops the recorded source,
+// so a manual/network/web install never keeps a stale repository or tag.
+static void clearFwSource(uint8_t slot)
+{
+  if(!prefs.begin("fwmeta", false, STORAGE_PARTITION)) return;
+  prefs.remove(slot ? "s1" : "s0");
+  prefs.remove(slot ? "g1" : "g0");
+  prefs.end();
+}
+
 static String loadFwRepo(uint8_t slot)
 {
   if(!prefs.begin("fwmeta", true, STORAGE_PARTITION)) return "";

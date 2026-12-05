@@ -35,18 +35,23 @@ Power on
 - **App slot info** — Default boot / Hold mode / Info (build date, IDF, slot
   size, source file name and install time when recorded by an internal OTA) /
   Update (GitHub release check for the slot).
-- **OTA updates** — local file, network URL or **GitHub**. Network entries are
-  listed by file name, then a confirmation modal shows the name, expected
-  size, target slot and the full (scrolling) source URL before download and
-  flash.
+- **OTA updates** — local file, network URL or **GitHub**. The network URL list
+  is stored on the device in `/update_url.txt` (LittleFS); add an entry from the
+  list with **+ Add URL** (keypad) or remove one with **- Delete URL...**, and
+  there is no server list any more. Entries are listed by file name, then a
+  confirmation modal shows the name, expected size, target slot and the full
+  (scrolling) source URL before download and flash.
 - **GitHub hub** — `OTA → GitHub` opens a consent notice, then a repository
-  list with a **Search** row on top (type a name, or `owner/repo` directly),
-  its releases and the `.bin` assets of one release. The file
-  is downloaded from GitHub's own release CDN (nothing is re-hosted here),
-  SHA-256 verified, then flashed like any other source. The release tag is
-  recorded per slot. Releases and `.bin` lists come from the Atom feed and the
-  release page, not the REST API, so browsing never hits GitHub's 60/h limit;
-  only the search and the Update Check make one API call each.
+  list (cards with stars, last update, release count and latest tag; a
+  scrollbar tracks the position). Pick a release and a `.bin`, then the target
+  slot, so the flow is source → repository → release → file → slot and every
+  HOLD goes back exactly one step. The file is downloaded from GitHub's own
+  release CDN (nothing is re-hosted here), SHA-256 verified, then flashed like
+  any other source. The release tag is recorded per slot. Releases and `.bin`
+  lists come from the Atom feed and the release page, not the REST API, so
+  browsing never hits GitHub's 60/h limit; only the Update Check makes one API
+  call. Repository search is implemented but hidden for now
+  (`GH_SHOW_SEARCH` in `17_github.h`).
 - **Update check** — the boot menu's `Update` tile compares the tag recorded
   for the slot with the repository's latest release and offers to open the hub.
 - **DBFM OTA** — download the latest `DBFMupdater.bin` from GitHub and
@@ -58,13 +63,15 @@ Power on
   countdown and keeps the manager open.
 - **Partition tools** — info, canonical repair, app0/app1 resize (only when both
   slots are empty).
-- **Engineering mode** (experimental) — add `eng!!` to the callsign and
-  `Settings → About` opens a left-tab diagnostic console instead (after a
-  warning notice, since its tools can make irreversible changes): chip/heap/
+- **More** — a GitHub-hub style list: **DBFM info** (QR, build, licence and
+  chip pages), **NVS manager** (recovery store and both app settings
+  regions).
+- **Engineering mode** (experimental) — add `eng!!` to the callsign and a
+  fourth **ENG** row appears on the More page (after a warning notice,
+  since its tools can make irreversible changes): chip/heap/
   PSRAM readouts, runtime CPU clock and boot override, full partition control
   (erase, backup, write from `.bin`, otadata, boot slot, raw flash dump/erase/
-  write by address), NVS browser/editor for the recovery store and both app
-  settings regions, live input and battery diagnostics, display tests, network
+  write by address), live input and battery diagnostics, display tests, network
   info/scan/latency, firmware/storage info, and system experiments (boot wait,
   encoder direction/acceleration, rotation test, panic and watchdog tests,
   LittleFS/NVS format). Destructive actions always ask first.
@@ -138,23 +145,27 @@ uvx --from esptool esptool.py --chip esp32s3 --port COM7 --baud 460800 \
 
 - app0: `0x010000`, app1: `0x390000`, 3.5MB each.
 - Use an **ESP32-S3 OTA app image**, not a merged/full-flash image.
-- From DBFM: `OTA → source → slot → firmware`; network and GitHub sources
-  download and flash automatically.
-- From the web UI: **Firmware → Upload**; choose “Save to storage”, “flash to
-  App0” or “flash to App1”.
+- From DBFM: `OTA → source → slot → firmware` for local/network, and
+  `OTA → GitHub → repository → release → file → slot` for GitHub; network and
+  GitHub sources download and flash automatically.
+- From the web UI: **Firmware → Upload**; choose “Save to storage”,
+  “flash to App0” or “flash to App1”.
 - From esptool: write `app0.bin` to `0x10000` or `app1.bin` to `0x390000`.
 
 Internal OTA records the source file name and install time per slot. Info shows
 those values only when the recorded firmware version matches the current slot;
 external esptool flashes show `-`. A GitHub flash additionally records the
-release tag in the `TAG` row.
+release tag in the `TAG` row. Any other flash (local, network, web upload,
+partition tools) clears the repository/tag, so a stale GitHub source is never
+shown for a slot that was overwritten by hand.
 
 ### Web UI
 
 Open `http://<device-ip>/` while DBFM is running. Pages:
 
-- **Status** — callsign, app slots, boot actions, storage.
-- **Firmware** — upload and flash.
+- **Status** — boot slots, boot actions, storage and callsign.
+- **Firmware** — upload/flash, NET update and the firmware URL list (add or
+  delete entries; stored in `/update_url.txt`).
 - **Files** — LittleFS download, flash and delete.
 - **Network** — WiFi scan/connect, network and web account settings.
 - **System** — device information and partition table.
@@ -230,15 +241,24 @@ See `NOTICE`, `LICENSE`, and `LICENSES/`.
   주소(`0xF9D000` / `0xFBD000`)가 달라 설정이 섞이지 않음
 - **펌웨어 정보** — 슬롯별 실제 펌웨어 이름·버전·ACTIVE/STANDBY/EMPTY
 - **슬롯 Info** — 빌드 날짜, IDF, 슬롯 크기, 내부 OTA로 기록된 파일명·설치 시각, GitHub 릴리스 태그
-- **OTA** — 로컬 파일, 네트워크 URL, **GitHub**. 네트워크 목록은 파일명으로 표시되고, 선택 시 파일명·예상 크기·대상 슬롯·전체 소스 URL(길면 스크롤)을 보여주는 확인 모달이 뜬 다음 다운로드·플래시합니다
-- **GitHub 허브** — `OTA → GitHub`에서 동의 화면 후 저장소 목록이 열립니다. 맨 위 **Search** 행에서 이름으로 검색하거나 `owner/repo`를 바로 입력해 저장소를 고를 수 있고, 이어서 릴리스 → `.bin` 목록으로 진입합니다. 파일은 GitHub 릴리스 CDN에서 직접 내려받고(재호스팅 없음) SHA-256 검증 후 플래시하며, 릴리스 태그를 슬롯별로 기록합니다. 릴리스·`.bin` 목록은 REST API가 아니라 Atom 피드와 릴리스 페이지에서 읽으므로 탐색 중 GitHub의 시간당 60회 제한에 걸리지 않습니다(검색과 Update Check만 각각 API 1회 호출)
+- **OTA** — 로컬 파일, 네트워크 URL, **GitHub**. 네트워크 URL 목록은 기기 LittleFS의 `/update_url.txt`에 저장되며, 목록에서 **+ Add URL**(키패드 입력)로 추가하고 **- Delete URL...**로 삭제합니다(서버 목록은 더 이상 받지 않음). 선택 시 파일명·예상 크기·대상 슬롯·전체 소스 URL(길면 스크롤)을 보여주는 확인 모달이 뜬 다음 다운로드·플래시합니다
+- **GitHub 허브** — `OTA → GitHub`에서 동의 화면 후 저장소 목록이 카드로 열립니다(스타 수, 최근 갱신, 릴리스 수, 최신 태그 표시, 오른쪽 스크롤바). 릴리스 → `.bin` → 대상 슬롯 순으로 진행하므로 흐름은 소스 → 저장소 → 릴리스 → 파일 → 슬롯이고, `HOLD`는 항상 한 단계만 되돌아갑니다. 파일은 GitHub 릴리스 CDN에서 직접 내려받고(재호스팅 없음) SHA-256 검증 후 플래시하며, 릴리스 태그를 슬롯별로 기록합니다. 릴리스·`.bin` 목록은 REST API가 아니라 Atom 피드와 릴리스 페이지에서 읽으므로 탐색 중 GitHub의 시간당 60회 제한에 걸리지 않습니다(Update Check만 API 1회 호출). 저장소 검색은 구현되어 있으나 현재 숨김 상태입니다(`17_github.h`의 `GH_SHOW_SEARCH`)
 - **Update Check** — 부트 메뉴의 `Update` 타일이 슬롯에 기록된 태그를 저장소의 최신 릴리스와 비교하고, 업데이트가 있으면 허브로 바로 들어갑니다
 - **DBFM OTA** — 최신 `DBFMupdater.bin`을 내려받아 **app0**에 설치하고 리커버리를 갱신합니다. 시작 전 큰 경고 모달에서 app0 펌웨어가 삭제된다는 점과 전원을 끄지 말라는 주의사항을 표시합니다. app1과 실행 중인 리커버리는 그대로 두어집니다.
 - **Boot menu always** — 스플래시 생략, 마지막 슬롯 자동 포커스, 5초 무입력 시
   자동 부팅. 엔코더 조작 시 카운트 취소 후 메뉴 유지
 - **Partition** — 정보, 정본 복구, app0/app1 크기 조정(양 슬롯이 빌 때만)
 - **저장소** — LittleFS 파일 관리, 설정 백업/복원
-- **엔지니어링 모드**(실험) — 콜사인에 `eng!!`를 넣으면 `Settings → About`이 경고 확인 후 좌측 탭 진단 콘솔로 바뀝니다. 칩/힙/PSRAM 표시, 런타임 CPU 클럭과 부팅 오버라이드, 파티션 전체 제어(삭제·백업·`.bin` 쓰기·otadata·부팅 슬롯·주소 지정 raw flash 덤프/삭제/쓰기), 리커버리와 app0/app1 설정 NVS 조회·편집, 입력·배터리 실시간 진단, 화면 테스트, 네트워크 정보/스캔/지연, 펌웨어·저장소 정보, 시스템 실험(부팅 대기시간, 엔코더 방향/가속, 회전 테스트, panic/WDT 테스트, LittleFS/NVS 포맷). 파괴적 동작은 확인 모달을 거칩니다. 키워드를 지우면 진입만 닫히고 저장값은 남습니다
+- **More** — GitHub 허브 스타일 목록: **DBFM info**(QR·빌드·라이선스·칩),
+  **NVS manager**(리커버리 및 app0/app1 설정 NVS)
+- **엔지니어링 모드**(실험) — 콜사인에 `eng!!`를 넣으면 More 페이지에 네 번째
+  **ENG** 행이 생깁니다(경고 확인 후 진입, 되돌릴 수 없는 도구 포함). 칩/힙/PSRAM
+  표시, 런타임 CPU 클럭과 부팅 오버라이드, 파티션 전체 제어(삭제·백업·`.bin`
+  쓰기·otadata·부팅 슬롯·주소 지정 raw flash 덤프/삭제/쓰기), 입력·배터리 실시간
+  진단, 화면 테스트, 네트워크 정보/스캔/지연, 펌웨어·저장소 정보, 시스템 실험(부팅
+  대기시간, 엔코더 방향/가속, 회전 테스트, panic/WDT 테스트, LittleFS/NVS 포맷).
+  파괴적 동작은 확인 모달을 거칩니다. 키워드를 지우면 타일만 사라지고 저장값은
+  남습니다
 - **WiFi** — OFF / AP / CONNECT / SCAN, RSSI·잠금 표시
 - **웹 UI** — 상태, 펌웨어 업로드, 파일, 네트워크, 시스템
 - **스크린샷** — 리커버리 웹서버 실행 중 `/shot.png`, `/shot.ppm`
@@ -294,21 +314,24 @@ uvx --from esptool esptool.py --chip esp32s3 --port COM7 --baud 460800 \
 
 - app0 `0x010000`, app1 `0x390000`, 각 3.5MB
 - **ESP32-S3 OTA 앱 이미지**만 사용하세요. merged/full-flash 이미지는 금지입니다.
-- DBFM: `OTA → 소스 → 슬롯 → 펌웨어` 순서로 선택하면 자동 플래시됩니다.
-  (소스가 GitHub면 동의 화면 → 저장소 → 릴리스 → `.bin` 순으로 진행합니다)
+- DBFM: 로컬/네트워크는 `OTA → 소스 → 슬롯 → 펌웨어`, GitHub은
+  `OTA → GitHub → 저장소 → 릴리스 → 파일 → 슬롯` 순서로 선택하면 자동
+  플래시됩니다.
 - 웹: **Firmware → Upload**에서 저장/App0/App1 플래시를 선택합니다.
 - esptool: `app0.bin`은 `0x10000`, `app1.bin`은 `0x390000`에 기록합니다.
 
 내부 OTA로 플래시한 경우에만 파일명·설치 시각이 기록됩니다. 현재 슬롯의
 펌웨어 버전과 기록된 버전이 다르면 Info에 `-`로 표시됩니다. GitHub 허브에서
 플래시한 경우에는 릴리스 태그도 함께 기록되어 `TAG` 행에 표시됩니다.
+로컬·네트워크·웹 업로드·파티션 도구로 덮어쓴 경우에는 저장소/태그가 지워져
+이전 GitHub 출처가 남지 않습니다.
 
 ### 웹 UI
 
 DBFM 실행 중 `http://<기기IP>/` 로 접속합니다.
 
-- **Status** — Callsign, 앱 슬롯, 부팅, 저장소
-- **Firmware** — 업로드/플래시
+- **Status** — 부트 슬롯, 부팅, 저장소, Callsign
+- **Firmware** — 업로드/플래시, NET 업데이트, 펌웨어 URL 목록(추가·삭제, `/update_url.txt`에 저장)
 - **Files** — LittleFS 다운로드·플래시·삭제
 - **Network** — WiFi 스캔/연결, 네트워크·웹 계정
 - **System** — 기기 정보·파티션
