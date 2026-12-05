@@ -20,7 +20,16 @@ static const NvsStore *nvsWebPick(const String &id)
 
 static bool nvsWebOpen(const NvsStore &s)
 {
-  if(s.addr && !engNvsUseEnv(s.addr)) return false;
+  if(s.addr)
+  {
+    if(!engNvsUseEnv(s.addr)) { engNvsRestoreEnv(); return false; }
+    if(nvs_flash_init_partition(s.part) != ESP_OK)
+    {
+      engNvsRestoreEnv();
+      return false;
+    }
+    return true;
+  }
   return nvs_flash_init_partition(s.part) == ESP_OK;
 }
 
@@ -141,6 +150,11 @@ static bool nvsWebPut(const char *part, const String &ns, const String &key,
 static void handleNvsSet()
 {
   if(!webAuthed()) return;
+  if(gFlashBusy || uploadBusy())
+  {
+    server.send(409, "application/json", "{\"ok\":false,\"err\":\"busy\"}");
+    return;
+  }
   const NvsStore *s = nvsWebPick(server.arg("store"));
   String ns = server.arg("ns");
   String key = server.arg("key");
@@ -160,6 +174,11 @@ static void handleNvsSet()
 static void handleNvsDel()
 {
   if(!webAuthed()) return;
+  if(gFlashBusy || uploadBusy())
+  {
+    server.send(409, "application/json", "{\"ok\":false,\"err\":\"busy\"}");
+    return;
+  }
   const NvsStore *s = nvsWebPick(server.arg("store"));
   String ns = server.arg("ns");
   String key = server.arg("key");
@@ -180,6 +199,11 @@ static void handleNvsDel()
 static void handleNvsErase()
 {
   if(!webAuthed()) return;
+  if(gFlashBusy || uploadBusy())
+  {
+    server.send(409, "application/json", "{\"ok\":false,\"err\":\"busy\"}");
+    return;
+  }
   const NvsStore *s = nvsWebPick(server.arg("store"));
   String ns = server.arg("ns");
   bool all = server.hasArg("all") && server.arg("all") == "1";
@@ -284,6 +308,11 @@ static void handleNvsJson()
 static void handleNvsImport()
 {
   if(!webAuthed()) return;
+  if(gFlashBusy || uploadBusy())
+  {
+    server.send(409, "application/json", "{\"ok\":false,\"err\":\"busy\"}");
+    return;
+  }
   const NvsStore *s = nvsWebPick(server.arg("store"));
   if(!s || !nvsWebOpen(*s))
   {
@@ -331,6 +360,11 @@ static void handleNvsImport()
 static void handleNvsRestore()
 {
   if(!webAuthed()) return;
+  if(gFlashBusy || uploadBusy())
+  {
+    server.send(409, "application/json", "{\"ok\":false,\"err\":\"busy\"}");
+    return;
+  }
   const NvsStore *s = nvsWebPick(server.arg("store"));
   esp_partition_t view;
   if(!s || !nvsPartView(*s, view))

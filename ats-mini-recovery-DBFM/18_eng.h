@@ -54,7 +54,7 @@ static void engKvDraw(const char *title, const char **keys, String *vals,
   for(int i = 0; i < ENG_ROWS && top + i < count; i++)
     engDrawKv(28 + i * 15, keys[top + i], vals[top + i]);
 
-  char pg[24] = "";
+  char pg[40] = "";
   if(count > ENG_ROWS)
     snprintf(pg, sizeof(pg), "%d-%d/%d", top + 1,
              min(top + ENG_ROWS, count), count);
@@ -799,7 +799,7 @@ static String engNvsValue(const char *part, const String &ns, const String &key,
     case NVS_TYPE_U16: snprintf(b, sizeof(b), "%u", (unsigned)prefs.getUShort(key.c_str(), 0)); v = b; break;
     case NVS_TYPE_I16: snprintf(b, sizeof(b), "%d", (int)prefs.getShort(key.c_str(), 0)); v = b; break;
     case NVS_TYPE_U32: snprintf(b, sizeof(b), "%u", (unsigned)prefs.getUInt(key.c_str(), 0)); v = b; break;
-    case NVS_TYPE_I32: snprintf(b, sizeof(b), "%d", prefs.getInt(key.c_str(), 0)); v = b; break;
+    case NVS_TYPE_I32: snprintf(b, sizeof(b), "%d", (int)prefs.getInt(key.c_str(), 0)); v = b; break;
     case NVS_TYPE_U64: snprintf(b, sizeof(b), "%llu",
                                 (unsigned long long)prefs.getULong64(key.c_str(), 0)); v = b; break;
     case NVS_TYPE_I64: snprintf(b, sizeof(b), "%lld",
@@ -1360,35 +1360,30 @@ static int engSummary(int tab, String *out, int max)
       out[n++] = "Erase / backup / write";
       out[n++] = "otadata and boot slot";
       break;
-    case 3:  // NVS
-      out[n++] = "Recovery + app NVS";
-      out[n++] = "env0 / env1 settings,";
-      out[n++] = "keys, values, delete";
-      break;
-    case 4:  // IN
+    case 3:  // IN
       snprintf(b, sizeof(b), "Battery %.2f V",
                (double)readBatteryVolts());
       out[n++] = b;
       out[n++] = "Encoder, button, GPIO";
       break;
-    case 5:  // DISP
+    case 4:  // DISP
       out[n++] = "Colour bars, gradient,";
       out[n++] = "grid, fonts, timing,";
       out[n++] = "backlight sweep";
       break;
-    case 6:  // NET
+    case 5:  // NET
       out[n++] = WiFi.macAddress();
       out[n++] = String("IP ") + WiFi.localIP().toString();
       snprintf(b, sizeof(b), "RSSI %d dBm", (int)WiFi.RSSI());
       out[n++] = b;
       break;
-    case 7:  // MISC
+    case 6:  // MISC
       out[n++] = String("Boot wait ") + String(gEngBootWaitMs / 1000) + " s";
       out[n++] = String("Encoder ") + (gEngEncReverse ? "reversed" : "normal");
       out[n++] = "Rotation, panic, WDT,";
       out[n++] = "format LittleFS/NVS";
       break;
-    case 8:  // FW
+    case 7:  // FW
       out[n++] = String("DBFM ") + RECOVERY_VERSION;
       out[n++] = String("Slot ") + gBootSlot;
       out[n++] = "Firmware, files, backup";

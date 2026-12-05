@@ -43,7 +43,7 @@ static void drawAboutPage(int page)
   gSprite.fillScreen(COL_BG);
   drawHeader(gCallsign.length() ? gCallsign.c_str() : "DBFM", "INFO");
 
-  char pg[8];
+  char pg[16];
   snprintf(pg, sizeof(pg), "%d/%d", page + 1, ABOUT_PAGES);
   gSprite.fillRoundRect(6, 27, 308, 116, 8, COL_PANEL);
   gSprite.drawRoundRect(6, 27, 308, 116, 8, COL_LINE);
@@ -128,7 +128,7 @@ static void drawAboutPage(int page)
     drawAboutRow(129, "PSRAM", String(ESP.getPsramSize() / (1024 * 1024)) + " MB");
   }
 
-  char left[24];
+  char left[40];
   snprintf(left, sizeof(left), "%s  TURN=PAGE", pg);
   uiHintBar(left, "HOLD=BACK");
   gSprite.pushSprite(0, 0);

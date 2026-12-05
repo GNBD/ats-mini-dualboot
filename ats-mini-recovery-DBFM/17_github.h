@@ -528,7 +528,7 @@ static void ghDrawList(const char *title, const char *hint,
     gSprite.fillRoundRect(tx, thumbY, tw, thumbH, 1, acc);
   }
 
-  char pageBuf[32] = "";
+  char pageBuf[48] = "";
   if(count > FILE_PAGE_SIZE)
   {
     int pages = (count + FILE_PAGE_SIZE - 1) / FILE_PAGE_SIZE;
@@ -860,7 +860,7 @@ static String ghAgeFromDate(const String &date)
   long days = (long)((now - then) / 86400L);
   if(days < 0) days = 0;
 
-  char b[12];
+  char b[24];
   if(days < 1) snprintf(b, sizeof(b), "today");
   else if(days < 7) snprintf(b, sizeof(b), "%ldd ago", days);
   else if(days < 30) snprintf(b, sizeof(b), "%ldw ago", days / 7);
