@@ -18,7 +18,7 @@
 #define ENG_ROWS 8
 
 static const char *engTabNames[ENG_TABS] = {
-  "SYS", "CPU", "PART", "IN", "DISP", "NET", "MISC", "BYPASS", "FW"
+  "SYSTEM", "CPU", "FLASH", "INPUT", "DISPLAY", "NET", "TOOLS", "BYPASS", "INFO"
 };
 static const uint16_t engTabAcc[ENG_TABS] = {
   COL_ACC, COL_GOLD, COL_WARN, COL_OK, COL_ACC2, COL_ACC, COL_ROSE,
@@ -144,7 +144,9 @@ static int loadEngCpuBoot()
   if(!prefs.begin("engcfg", true, STORAGE_PARTITION)) return 0;
   int v = prefs.getInt("cpu", 0);
   prefs.end();
-  if(v != 0 && v != 40 && v != 80 && v != 120 && v != 160 && v != 240) v = 0;
+  // 40 and 120 MHz are not stable on this board (OPI PSRAM); keep 80/160/240.
+  if(v == 40 || v == 120) v = 80;
+  if(v != 0 && v != 80 && v != 160 && v != 240) v = 0;
   return v;
 }
 
@@ -288,39 +290,39 @@ static void engSys()
 
 static void engCpu()
 {
-  static const int freqs[5] = {240, 160, 120, 80, 40};
-  static String items[6];
-  static const char *pick[6];
+  static const int freqs[3] = {240, 160, 80};
+  static String items[4];
+  static const char *pick[4];
 
   for(;;)
   {
     char b[40];
-    for(int i = 0; i < 5; i++)
+    for(int i = 0; i < 3; i++)
     {
       snprintf(b, sizeof(b), "%d MHz%s", freqs[i],
                (freqs[i] == (int)ESP.getCpuFreqMHz()) ? "  *" : "");
       items[i] = b;
       pick[i] = items[i].c_str();
     }
-    items[5] = String("Boot override: ") +
+    items[3] = String("Boot override: ") +
                (gEngCpuBoot ? String(gEngCpuBoot) + " MHz" : String("off"));
-    pick[5] = items[5].c_str();
+    pick[3] = items[3].c_str();
 
     String hint = String("Now: ") + String((int)ESP.getCpuFreqMHz()) + " MHz";
-    int sel = ghRunList("CPU", hint.c_str(), pick, 6);
+    int sel = ghRunList("CPU", hint.c_str(), pick, 4);
     if(sel < 0) return;
 
-    if(sel < 5)
+    if(sel < 3)
     {
       setCpuFrequencyMhz(freqs[sel]);
       uiToast("CPU clock changed");
     }
     else
     {
-      // Cycle off -> 40 -> 80 -> 120 -> 160 -> 240 -> off.
-      static const int cycle[7] = {0, 40, 80, 120, 160, 240, 240};
+      // Cycle off -> 80 -> 160 -> 240 -> off.
+      static const int cycle[5] = {0, 80, 160, 240, 240};
       int next = 0;
-      for(int i = 0; i < 6; i++)
+      for(int i = 0; i < 4; i++)
         if(cycle[i] == gEngCpuBoot) { next = cycle[i + 1]; break; }
       if(gEngCpuBoot == 240) next = 0;
       gEngCpuBoot = next;
@@ -422,6 +424,11 @@ static bool engBackupPartition(const esp_partition_t *p)
 
 static bool engWritePartition(const esp_partition_t *p)
 {
+  if(p == esp_ota_get_running_partition())
+  {
+    uiWarn("Running slot");
+    return false;
+  }
   static String files[32];
   static const char *pick[32];
   int count = listFirmwareFiles(files, 32);
@@ -494,6 +501,11 @@ static void engPartitionActions(const esp_partition_t *p)
     if(sel == 0) engPartInfo(p);
     else if(sel == 1)
     {
+      if(p == esp_ota_get_running_partition())
+      {
+        uiWarn("Running slot");
+        continue;
+      }
       if(!confirmDialog("ERASE PARTITION", p->label, "This cannot be undone"))
         continue;
       if(erasePartitionProgress(p, p->label, 0, 100))
@@ -550,10 +562,9 @@ static void engPart()
     }
     else if(sel == 2 || sel == 3)
     {
-      int slot = (sel == 3) ? 1 : 0;
-      if(setBootSlot(slot)) uiToast(slot ? "App1 selected" : "App0 selected");
-      else uiWarn("Could not select");
-      delay(700);
+      bool ok = (sel == 3) ? bootToApp1() : bootToApp0();
+      if(!ok) uiWarn("Boot failed");
+      delay(300);
     }
     else if(sel == 4)
     {
@@ -1031,18 +1042,31 @@ static void engDisp()
 
 static void engNetInfo()
 {
-  static const char *keys[10];
-  static String vals[10];
+  static const char *keys[12];
+  static String vals[12];
   int n = 0;
   char b[48];
 
-  keys[n] = "MODE"; vals[n++] = (WiFi.getMode() == WIFI_MODE_NULL) ? "off"
-             : ((WiFi.status() == WL_CONNECTED) ? "STA connected" : "STA/AP");
-  keys[n] = "MAC";  vals[n++] = WiFi.macAddress();
-  keys[n] = "EFUSE MAC"; snprintf(b, sizeof(b), "%04X%08X",
-                                  (unsigned)(ESP.getEfuseMac() >> 32),
-                                  (unsigned)ESP.getEfuseMac());
+  const bool wifiUp = (WiFi.getMode() != WIFI_MODE_NULL);
+  keys[n] = "MODE";
+  vals[n++] = wifiUp
+    ? ((WiFi.status() == WL_CONNECTED) ? "STA connected" : "STA/AP")
+    : "off";
+  keys[n] = "EFUSE MAC";
+  snprintf(b, sizeof(b), "%04X%08X",
+           (unsigned)(ESP.getEfuseMac() >> 32),
+           (unsigned)ESP.getEfuseMac());
   vals[n++] = b;
+
+  if(!wifiUp)
+  {
+    keys[n] = "WiFi";
+    vals[n++] = "not initialized";
+    engKvScreen("NET", keys, vals, n);
+    return;
+  }
+
+  keys[n] = "MAC";  vals[n++] = WiFi.macAddress();
   keys[n] = "IP";   vals[n++] = WiFi.localIP().toString();
   keys[n] = "GATEWAY"; vals[n++] = WiFi.gatewayIP().toString();
   keys[n] = "DNS";  vals[n++] = WiFi.dnsIP().toString();
