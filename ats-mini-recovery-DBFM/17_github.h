@@ -9,8 +9,9 @@
 //
 // Releases come from the Atom feed and the expanded-assets fragment of each
 // release page, not from the REST API: the API allows 60 requests per hour
-// per address and would run out during one visit. Only the boot-menu Update
-// Check still uses the API, one call per check.
+// per address and would run out during one visit. The one exception is the
+// repository search (its own 10/min search limit, one call per search).
+// Only the boot-menu Update Check still uses the API, one call per check.
 //
 // Flow: repository list -> release list -> .bin list -> confirm -> download
 // -> verify -> flash. Each level backs out one step; the repository list
@@ -22,6 +23,7 @@
 #define GH_MAX_REPOS   32
 #define GH_MAX_REL      8
 #define GH_MAX_ASSETS   6
+#define GH_MAX_SEARCH   8
 
 // One release (tag + date) from the Atom feed, and the .bin assets of the
 // release the user actually opened. Static because both lists are shared by
@@ -150,6 +152,100 @@ static int ghLoadRepos(String *repos, int maxCount)
       repos[n++] = DEFAULT_GITHUB_REPOS[i];
   }
   return n;
+}
+
+// ---------------------------------------------------------------------------
+// Repository search
+//
+// The repository list is a curated file; the search is the escape hatch for
+// everything else. "owner/repo" (or a full github.com URL) skips the network
+// entirely, anything else goes through the REST search endpoint.
+// ---------------------------------------------------------------------------
+
+static int gGhHitCount = 0;
+static String gGhHit[GH_MAX_SEARCH];
+static int gGhSearchStatus = 0;
+
+// Accepts a bare "owner/repo" as well as a github.com URL.
+static bool ghParseRepoPath(const String &raw, String &path)
+{
+  String line = raw;
+  line.trim();
+  if(line.indexOf("://") >= 0) return ghParseRepoLine(line, path);
+  if(line.startsWith("www.")) line = line.substring(4);
+  if(line.startsWith("github.com/"))
+    return ghParseRepoLine("https://" + line, path);
+
+  int slash = line.indexOf('/');
+  if(slash <= 0 || slash >= (int)line.length() - 1) return false;
+  if(line.indexOf('/', slash + 1) >= 0) return false;
+  for(int i = 0; i < (int)line.length(); i++)
+  {
+    char c = line[i];
+    if(c == '/' || c == '-' || c == '_' || c == '.' ||
+       isalnum((unsigned char)c)) continue;
+    return false;
+  }
+  path = line;
+  return true;
+}
+
+static String ghUrlEncode(const String &s)
+{
+  String out;
+  char buf[4];
+  for(int i = 0; i < (int)s.length(); i++)
+  {
+    unsigned char c = (unsigned char)s[i];
+    if(isalnum(c) || c == '-' || c == '_' || c == '.' || c == '~') out += (char)c;
+    else if(c == ' ') out += '+';
+    else
+    {
+      snprintf(buf, sizeof(buf), "%02X", c);
+      out += '%';
+      out += buf;
+    }
+  }
+  return out;
+}
+
+// One search call. The unauthenticated limit is 10 per minute, far above what
+// a manual visit spends; 403/429 is reported as the limit, not as "no hits".
+static bool ghSearchRepos(const String &query)
+{
+  gGhHitCount = 0;
+  gGhSearchStatus = 0;
+  String url = "https://api.github.com/search/repositories?per_page=8&q=" +
+               ghUrlEncode(query);
+
+  HTTPClient http;
+  http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+  http.setTimeout(8000);
+  if(!http.begin(url)) return false;
+  http.addHeader("User-Agent", "ats-mini-dbfm");
+  http.addHeader("Accept", "application/vnd.github+json");
+  int code = http.GET();
+  gGhSearchStatus = code;
+  String body = (code == HTTP_CODE_OK) ? http.getString() : String();
+  http.end();
+  if(body.length() == 0) return false;
+
+  cJSON *root = cJSON_Parse(body.c_str());
+  if(!root) return false;
+  cJSON *items = cJSON_GetObjectItem(root, "items");
+  if(cJSON_IsArray(items))
+  {
+    cJSON *it = nullptr;
+    cJSON_ArrayForEach(it, items)
+    {
+      if(gGhHitCount >= GH_MAX_SEARCH) break;
+      cJSON *fn = cJSON_GetObjectItem(it, "full_name");
+      if(!cJSON_IsString(fn) || !fn->valuestring || !fn->valuestring[0]) continue;
+      gGhHit[gGhHitCount++] = fn->valuestring;
+    }
+  }
+  cJSON_Delete(root);
+  return gGhHitCount > 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -364,37 +460,41 @@ static bool ghFetchLatest(const String &repoPath, String &tag)
 // Screens
 // ---------------------------------------------------------------------------
 
-static void ghDrawRow(const char *item, int row, bool focused, bool failed,
-                      int scrollX)
+static void ghDrawRow(const char *item, const char *meta, int row,
+                      bool focused, bool failed, int scrollX, uint16_t acc)
 {
   int y = 48 + row * 25;
-  uint16_t acc = failed ? COL_WARN : COL_ACC;
+  uint16_t a = failed ? COL_WARN : acc;
   uint16_t bg = (focused && !failed) ? COL_HL : COL_PANEL;
 
   gSprite.fillRoundRect(8, y, 304, 23, 6, bg);
-  gSprite.drawRoundRect(8, y, 304, 23, 6,
-                        (focused || failed) ? acc : COL_LINE);
-  gSprite.fillRoundRect(10, y + 4, 4, 15, 2, acc);
-  gSprite.setTextColor(failed ? COL_WARN : (focused ? COL_ACC : COL_TEXT), bg);
+  gSprite.drawRoundRect(8, y, 304, 23, 6, (focused || failed) ? a : COL_LINE);
+  gSprite.fillRoundRect(10, y + 4, 4, 15, 2, failed ? COL_WARN : (focused ? a : shade16(a, -10)));
+
+  int metaW = meta ? gSprite.textWidth(meta, FONT_TINY) + 10 : 0;
+  gSprite.setTextColor(failed ? COL_WARN : (focused ? a : COL_TEXT), bg);
   gSprite.setTextDatum(TL_DATUM);
-  gSprite.setClipRect(18, y, failed ? 224 : 294, 23);
+  gSprite.setClipRect(18, y, 304 - 18 - metaW, 23);
   gSprite.drawString(item, 24 - scrollX, y + 3, FONT_SMALL);
   gSprite.clearClipRect();
 
-  if(failed)
+  if(meta)
   {
     gSprite.setTextDatum(TR_DATUM);
-    gSprite.setTextColor(COL_WARN, COL_PANEL);
-    gSprite.drawString("FAILED", 306, y + 7, FONT_TINY);
+    gSprite.setTextColor(failed ? COL_WARN : (focused ? a : COL_MUTED), bg);
+    gSprite.drawString(meta, 306, y + 6, FONT_TINY);
     gSprite.setTextDatum(TL_DATUM);
   }
 }
 
+// `metas` (optional) is right-aligned per row: release date, asset size, or a
+// SEARCH tag on the first repository row. `acc` colours the level: repository
+// list teal, release list gold, .bin list green.
 static void ghDrawList(const char *title, const char *hint,
-                       const char **items, int count, int selected, int failIdx)
+                       const char **items, const char **metas, int count,
+                       int selected, int failIdx, uint16_t acc)
 {
   gSprite.fillScreen(COL_BG);
-  uiDotGrid();
   drawHeader(title);
 
   gSprite.setTextColor(COL_MUTED, COL_BG);
@@ -405,13 +505,20 @@ static void ghDrawList(const char *title, const char *hint,
   int end = start + FILE_PAGE_SIZE;
   if(end > count) end = count;
   for(int i = start; i < end; i++)
-    ghDrawRow(items[i], i - start, i == selected, i == failIdx, 0);
+  {
+    const char *meta = (i == failIdx) ? "FAILED" : (metas ? metas[i] : nullptr);
+    ghDrawRow(items[i], meta, i - start, i == selected, i == failIdx, 0, acc);
+  }
 
-  char pageBuf[24] = "";
+  char pageBuf[32] = "";
   if(count > FILE_PAGE_SIZE)
   {
     int pages = (count + FILE_PAGE_SIZE - 1) / FILE_PAGE_SIZE;
-    snprintf(pageBuf, sizeof(pageBuf), "Page %d/%d", page + 1, pages);
+    snprintf(pageBuf, sizeof(pageBuf), "%d/%d  %d items", page + 1, pages, count);
+  }
+  else if(count > 1)
+  {
+    snprintf(pageBuf, sizeof(pageBuf), "%d items", count);
   }
   uiHintBar(pageBuf, "CLICK=OPEN  HOLD=BACK");
   gSprite.pushSprite(0, 0);
@@ -419,13 +526,14 @@ static void ghDrawList(const char *title, const char *hint,
 
 // Like runChoice(), but without its 15 item cap (the repository list is
 // longer) and with one row that can be marked as failed in red.
-static int ghRunList(const char *title, const char *hint,
-                     const char **items, int count, int failIdx = -1)
+static int ghRunListEx(const char *title, const char *hint,
+                       const char **items, const char **metas, int count,
+                       int failIdx = -1, uint16_t acc = COL_ACC)
 {
   if(count <= 0) return -1;
 
   int selected = 0;
-  ghDrawList(title, hint, items, count, selected, failIdx);
+  ghDrawList(title, hint, items, metas, count, selected, failIdx, acc);
 
   // Marquee for a focused row wider than its box, as in runChoice().
   int32_t scroll = 0;
@@ -441,11 +549,14 @@ static int ghRunList(const char *title, const char *hint,
       if(selected < 0) selected += count;
       scroll = 0;
       scrollAt = millis();
-      ghDrawList(title, hint, items, count, selected, failIdx);
+      ghDrawList(title, hint, items, metas, count, selected, failIdx, acc);
     }
 
+    const char *meta = (selected == failIdx) ? "FAILED"
+                       : (metas ? metas[selected] : nullptr);
+    int metaW = meta ? gSprite.textWidth(meta, FONT_TINY) + 10 : 0;
     int32_t width = gSprite.textWidth(items[selected], FONT_SMALL);
-    if(width > 280 && millis() - scrollAt >= 250)
+    if(width > 304 - 18 - metaW && millis() - scrollAt >= 250)
     {
       scrollAt = millis();
       if(scroll == 0)
@@ -456,8 +567,8 @@ static int ghRunList(const char *title, const char *hint,
       scroll += step;
       if(scroll > width + 5) scroll = 0;
       int page = selected / FILE_PAGE_SIZE;
-      ghDrawRow(items[selected], selected - page * FILE_PAGE_SIZE, true,
-                selected == failIdx, scroll);
+      ghDrawRow(items[selected], meta, selected - page * FILE_PAGE_SIZE,
+                true, selected == failIdx, scroll, acc);
       gSprite.pushSprite(0, 0);
     }
 
@@ -466,6 +577,13 @@ static int ghRunList(const char *title, const char *hint,
     if(ev == BTN_HOLD) return -1;
     delay(10);
   }
+}
+
+// Plain list without the metadata column, kept for the engineering screens.
+static int ghRunList(const char *title, const char *hint,
+                     const char **items, int count, int failIdx = -1)
+{
+  return ghRunListEx(title, hint, items, nullptr, count, failIdx, COL_ACC);
 }
 
 // Full-screen notice; either button dismisses it.
@@ -556,6 +674,60 @@ static bool ghDisclaimer()
   }
 }
 
+// Search screen: text input -> REST search -> result list. A bare
+// "owner/repo" is accepted directly without a network call. Returns true with
+// `out` set to the chosen repository.
+static bool ghRunSearch(String &out)
+{
+  String query;
+  if(!runTextInput("SEARCH GITHUB", "", query, nullptr, false)) return false;
+
+  String direct;
+  if(ghParseRepoPath(query, direct))
+  {
+    out = direct;
+    return true;
+  }
+
+  if(WiFi.status() != WL_CONNECTED)
+  {
+    ghMessage("GITHUB", "WiFi not connected", "Settings > Network");
+    return false;
+  }
+
+  showNetworkWait("Searching GitHub");
+  waitAnimStart();
+  bool got = ghSearchRepos(query);
+  waitAnimStop();
+
+  if(!got)
+  {
+    if(gGhSearchStatus == 403 || gGhSearchStatus == 429)
+      ghMessage("GITHUB", "Search limit reached", "try again in a minute");
+    else if(gGhSearchStatus == 422)
+      ghMessage("GITHUB", "Invalid search", query.c_str());
+    else
+      ghMessage("GITHUB", "No repositories found", query.c_str());
+    return false;
+  }
+
+  static String hitLabels[GH_MAX_SEARCH];
+  static const char *hitPick[GH_MAX_SEARCH];
+  for(int i = 0; i < gGhHitCount; i++)
+  {
+    hitLabels[i] = gGhHit[i];
+    hitPick[i] = hitLabels[i].c_str();
+  }
+
+  String hint = "Results for \"";
+  hint += query;
+  hint += "\":";
+  int sel = ghRunListEx("GITHUB", hint.c_str(), hitPick, nullptr, gGhHitCount);
+  if(sel < 0) return false;
+  out = gGhHit[sel];
+  return true;
+}
+
 // ---------------------------------------------------------------------------
 // Hub
 // ---------------------------------------------------------------------------
@@ -570,8 +742,6 @@ static void ghRunHub(int targetSlot, const String &prefRepo)
   }
 
   static String repos[GH_MAX_REPOS];
-  static String labels[GH_MAX_REPOS];
-  static const char *pick[GH_MAX_REPOS];
 
   showNetworkWait("Fetching repository list");
   waitAnimStart();
@@ -582,11 +752,6 @@ static void ghRunHub(int targetSlot, const String &prefRepo)
     ghMessage("GITHUB", "No repositories found",
               "Upload github_url list");
     return;
-  }
-  for(int i = 0; i < repoCount; i++)
-  {
-    labels[i] = repos[i];
-    pick[i] = labels[i].c_str();
   }
 
   // Update Check enters with the repository already known; the repository
@@ -601,8 +766,6 @@ static void ghRunHub(int targetSlot, const String &prefRepo)
     if(repoSel < 0 && repoCount < GH_MAX_REPOS)
     {
       repos[repoCount] = prefRepo;
-      labels[repoCount] = prefRepo;
-      pick[repoCount] = labels[repoCount].c_str();
       repoSel = repoCount;
       repoCount++;
     }
@@ -612,8 +775,43 @@ static void ghRunHub(int targetSlot, const String &prefRepo)
   {
     if(repoSel < 0)
     {
-      repoSel = ghRunList("GITHUB", "Repository:", pick, repoCount);
-      if(repoSel < 0) return;               // one level up: the source list
+      // Search sits on top, the curated list below it. The SEARCH tag keeps
+      // the two kinds of row apart at a glance.
+      static String menuLabels[GH_MAX_REPOS + 1];
+      static const char *menuPick[GH_MAX_REPOS + 1];
+      static const char *menuMeta[GH_MAX_REPOS + 1];
+      menuLabels[0] = "Search GitHub...";
+      menuPick[0] = menuLabels[0].c_str();
+      menuMeta[0] = "SEARCH";
+      for(int i = 0; i < repoCount; i++)
+      {
+        menuLabels[i + 1] = repos[i];
+        menuPick[i + 1] = menuLabels[i + 1].c_str();
+        menuMeta[i + 1] = nullptr;
+      }
+
+      int sel = ghRunListEx("GITHUB", "Repository:", menuPick, menuMeta,
+                            repoCount + 1);
+      if(sel < 0) return;                   // one level up: the source list
+
+      if(sel == 0)
+      {
+        String hit;
+        if(!ghRunSearch(hit)) continue;     // back to the repository list
+
+        int found = -1;
+        for(int i = 0; i < repoCount; i++)
+          if(repos[i] == hit) { found = i; break; }
+        if(found < 0)
+        {
+          // Keep the searched repository in this session's list; when the
+          // list is full it takes the last slot.
+          found = (repoCount < GH_MAX_REPOS) ? repoCount++ : repoCount - 1;
+          repos[found] = hit;
+        }
+        repoSel = found;
+      }
+      else repoSel = sel - 1;
     }
 
     // The feed is fetched once per repository per visit: backing out of the
@@ -641,16 +839,18 @@ static void ghRunHub(int targetSlot, const String &prefRepo)
 
     static String relLabels[GH_MAX_REL];
     static const char *relPick[GH_MAX_REL];
+    static const char *relMeta[GH_MAX_REL];
     for(int i = 0; i < gGhRelCount; i++)
     {
       relLabels[i] = gGhRel[i].tag;
-      if(gGhRel[i].date.length()) relLabels[i] += "  " + gGhRel[i].date;
       relPick[i] = relLabels[i].c_str();
+      relMeta[i] = gGhRel[i].date.length() ? gGhRel[i].date.c_str() : nullptr;
     }
 
     String hint = repos[repoSel];
     hint += " releases:";
-    int relSel = ghRunList("GITHUB", hint.c_str(), relPick, gGhRelCount);
+    int relSel = ghRunListEx("GITHUB", hint.c_str(), relPick, relMeta,
+                             gGhRelCount, -1, COL_GOLD);
     if(relSel < 0) { repoSel = -1; continue; }   // one level up: repositories
 
     GhRelease &rel = gGhRel[relSel];
@@ -676,11 +876,14 @@ static void ghRunHub(int targetSlot, const String &prefRepo)
 
     static String aLabels[GH_MAX_ASSETS];
     static const char *aPick[GH_MAX_ASSETS];
+    static String aMeta[GH_MAX_ASSETS];
+    static const char *aMetaPick[GH_MAX_ASSETS];
     for(int i = 0; i < gGhAssetCount; i++)
     {
       aLabels[i] = gGhAsset[i].name;
-      if(gGhAsset[i].size > 0) aLabels[i] += "  " + sizeLabel(gGhAsset[i].size);
       aPick[i] = aLabels[i].c_str();
+      aMeta[i] = gGhAsset[i].size > 0 ? sizeLabel(gGhAsset[i].size) : "";
+      aMetaPick[i] = aMeta[i].length() ? aMeta[i].c_str() : nullptr;
     }
 
     String relHint = rel.tag;
@@ -689,8 +892,8 @@ static void ghRunHub(int targetSlot, const String &prefRepo)
 
     for(;;)
     {
-      int binSel = ghRunList("GITHUB", relHint.c_str(), aPick,
-                             gGhAssetCount, failIdx);
+      int binSel = ghRunListEx("GITHUB", relHint.c_str(), aPick, aMetaPick,
+                               gGhAssetCount, failIdx, COL_OK);
       if(binSel < 0) break;                 // one level up: the release list
 
       if(gFlashBusy || uploadBusy())

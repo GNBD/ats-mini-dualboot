@@ -39,13 +39,14 @@ Power on
   listed by file name, then a confirmation modal shows the name, expected
   size, target slot and the full (scrolling) source URL before download and
   flash.
-- **GitHub hub** — `OTA → GitHub` opens a consent notice, then a server-fed
-  repository list, its releases and the `.bin` assets of one release. The file
+- **GitHub hub** — `OTA → GitHub` opens a consent notice, then a repository
+  list with a **Search** row on top (type a name, or `owner/repo` directly),
+  its releases and the `.bin` assets of one release. The file
   is downloaded from GitHub's own release CDN (nothing is re-hosted here),
   SHA-256 verified, then flashed like any other source. The release tag is
   recorded per slot. Releases and `.bin` lists come from the Atom feed and the
   release page, not the REST API, so browsing never hits GitHub's 60/h limit;
-  only the Update Check below makes one API call.
+  only the search and the Update Check make one API call each.
 - **Update check** — the boot menu's `Update` tile compares the tag recorded
   for the slot with the repository's latest release and offers to open the hub.
 - **DBFM OTA** — download the latest `DBFMupdater.bin` from GitHub and
@@ -230,7 +231,7 @@ See `NOTICE`, `LICENSE`, and `LICENSES/`.
 - **펌웨어 정보** — 슬롯별 실제 펌웨어 이름·버전·ACTIVE/STANDBY/EMPTY
 - **슬롯 Info** — 빌드 날짜, IDF, 슬롯 크기, 내부 OTA로 기록된 파일명·설치 시각, GitHub 릴리스 태그
 - **OTA** — 로컬 파일, 네트워크 URL, **GitHub**. 네트워크 목록은 파일명으로 표시되고, 선택 시 파일명·예상 크기·대상 슬롯·전체 소스 URL(길면 스크롤)을 보여주는 확인 모달이 뜬 다음 다운로드·플래시합니다
-- **GitHub 허브** — `OTA → GitHub`에서 동의 화면 후 서버가 제공하는 저장소 목록 → 릴리스 → `.bin` 목록으로 진입합니다. 파일은 GitHub 릴리스 CDN에서 직접 내려받고(재호스팅 없음) SHA-256 검증 후 플래시하며, 릴리스 태그를 슬롯별로 기록합니다. 릴리스·`.bin` 목록은 REST API가 아니라 Atom 피드와 릴리스 페이지에서 읽으므로 탐색 중 GitHub의 시간당 60회 제한에 걸리지 않습니다(Update Check만 API 1회 호출)
+- **GitHub 허브** — `OTA → GitHub`에서 동의 화면 후 저장소 목록이 열립니다. 맨 위 **Search** 행에서 이름으로 검색하거나 `owner/repo`를 바로 입력해 저장소를 고를 수 있고, 이어서 릴리스 → `.bin` 목록으로 진입합니다. 파일은 GitHub 릴리스 CDN에서 직접 내려받고(재호스팅 없음) SHA-256 검증 후 플래시하며, 릴리스 태그를 슬롯별로 기록합니다. 릴리스·`.bin` 목록은 REST API가 아니라 Atom 피드와 릴리스 페이지에서 읽으므로 탐색 중 GitHub의 시간당 60회 제한에 걸리지 않습니다(검색과 Update Check만 각각 API 1회 호출)
 - **Update Check** — 부트 메뉴의 `Update` 타일이 슬롯에 기록된 태그를 저장소의 최신 릴리스와 비교하고, 업데이트가 있으면 허브로 바로 들어갑니다
 - **DBFM OTA** — 최신 `DBFMupdater.bin`을 내려받아 **app0**에 설치하고 리커버리를 갱신합니다. 시작 전 큰 경고 모달에서 app0 펌웨어가 삭제된다는 점과 전원을 끄지 말라는 주의사항을 표시합니다. app1과 실행 중인 리커버리는 그대로 두어집니다.
 - **Boot menu always** — 스플래시 생략, 마지막 슬롯 자동 포커스, 5초 무입력 시
