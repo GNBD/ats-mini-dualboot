@@ -7,14 +7,15 @@
   if (new Date().getMonth() !== 11) return;
   if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
+  var light = document.documentElement.getAttribute("data-theme") === "light";
   var style = document.createElement("style");
   style.textContent =
-    "header{border-bottom-color:rgba(255,190,120,.30)!important}" +
+    "header{border-bottom-color:" + (light ? "rgba(210,160,110,.45)" : "rgba(255,190,120,.30)") + "!important}" +
     "main,footer{position:relative;z-index:1}" +
     "#winter-snow{position:fixed;inset:0;z-index:0;pointer-events:none}" +
     "#winter-lights{position:fixed;left:0;right:0;height:16px;z-index:21;pointer-events:none}" +
     ".winter-warm{position:fixed;inset:0;z-index:0;pointer-events:none;" +
-    "background:radial-gradient(45% 35% at 85% -5%,rgba(255,170,90,.07),transparent 70%)," +
+    "background:radial-gradient(45% 35% at 85% -5%,rgba(255,170,90," + (light ? ".05" : ".07") + "),transparent 70%)," +
     "radial-gradient(40% 30% at 5% -8%,rgba(120,220,160,.05),transparent 70%)}";
   document.head.appendChild(style);
 
@@ -34,7 +35,9 @@
 
   var flakes = [];
   var W = 0, H = 0, DPR = 1, LW = 0, LH = 16, LTOP = 52;
-  var PALETTE = ["#dcecff", "#dcecff", "#dcecff", "#ffd9a0", "#ffb3b3", "#b8ffcc"];
+  var PALETTE = light
+    ? ["#8fb8dd", "#8fb8dd", "#7aa7cf", "#b58f8f", "#8fb89a"]
+    : ["#dcecff", "#dcecff", "#dcecff", "#ffd9a0", "#ffb3b3", "#b8ffcc"];
   var BULBS = ["#ffb347", "#ff6b6b", "#7bd88f", "#ffe08a", "#8fc7ff"];
 
   function hash(n) {
