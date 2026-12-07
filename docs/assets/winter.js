@@ -1,4 +1,4 @@
-/* Light December theme: snow behind the content, a small light string under
+﻿/* Light December theme: snow behind the content, a small light string under
  * the header and a faint warm glow. Runs only in December and respects
  * prefers-reduced-motion.
  */
@@ -13,7 +13,7 @@
     "header{border-bottom-color:" + (light ? "rgba(210,160,110,.45)" : "rgba(255,190,120,.30)") + "!important}" +
     "main,footer{position:relative;z-index:1}" +
     "#winter-snow{position:fixed;inset:0;z-index:0;pointer-events:none}" +
-    "#winter-lights{position:fixed;left:0;right:0;height:16px;z-index:21;pointer-events:none}" +
+    "#winter-lights{position:fixed;left:0;right:0;height:22px;z-index:21;pointer-events:none}" +
     ".winter-warm{position:fixed;inset:0;z-index:0;pointer-events:none;" +
     "background:radial-gradient(45% 35% at 85% -5%,rgba(255,170,90," + (light ? ".05" : ".07") + "),transparent 70%)," +
     "radial-gradient(40% 30% at 5% -8%,rgba(120,220,160,.05),transparent 70%)}";
@@ -34,7 +34,7 @@
   var lctx = lights.getContext("2d");
 
   var flakes = [];
-  var W = 0, H = 0, DPR = 1, LW = 0, LH = 16, LTOP = 52;
+  var W = 0, H = 0, DPR = 1, LW = 0, LH = 22, LTOP = 52;
   var PALETTE = light
     ? ["#8fb8dd", "#8fb8dd", "#7aa7cf", "#b58f8f", "#8fb89a"]
     : ["#dcecff", "#dcecff", "#dcecff", "#ffd9a0", "#ffb3b3", "#b8ffcc"];
@@ -56,23 +56,23 @@
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
 
     var hd = document.querySelector("header");
-    LTOP = hd ? Math.max(0, hd.getBoundingClientRect().bottom - 8) : 52;
+    LTOP = hd ? Math.max(0, hd.getBoundingClientRect().bottom - 11) : 52;
     LW = W;
     lights.width = Math.floor(LW * DPR);
     lights.height = Math.floor(LH * DPR);
     lights.style.top = LTOP + "px";
     lctx.setTransform(DPR, 0, 0, DPR, 0, 0);
 
-    var n = Math.max(18, Math.min(46, Math.round(W / 36)));
+    var n = Math.max(24, Math.min(70, Math.round(W / 22)));
     flakes = [];
     for (var i = 0; i < n; i++) {
       flakes.push({
         x: Math.random() * W,
         y: Math.random() * H,
-        r: 0.7 + Math.random() * 1.8,
-        vy: 6 + Math.random() * 15,
-        vx: -4 + Math.random() * 8,
-        a: 0.10 + Math.random() * 0.22,
+        r: 0.9 + Math.random() * 2.6,
+        vy: 8 + Math.random() * 20,
+        vx: -6 + Math.random() * 12,
+        a: 0.14 + Math.random() * 0.28,
         c: PALETTE[Math.floor(Math.random() * PALETTE.length)]
       });
     }
@@ -80,27 +80,48 @@
 
   function drawLights(t) {
     lctx.clearRect(0, 0, LW, LH);
-    var y = 8;
-    lctx.strokeStyle = "rgba(220,235,255,.18)";
-    lctx.lineWidth = 1;
+    var step = 36;
+    var count = Math.max(8, Math.floor(LW / step));
+    var startX = (LW - (count - 1) * step) / 2;
+    var y = 11;
+    var sag = 5;
+
+    // Wire with a slight sag between the bulbs.
+    lctx.strokeStyle = "rgba(220,235,255,.30)";
+    lctx.lineWidth = 1.1;
     lctx.beginPath();
-    lctx.moveTo(0, y - 3);
-    lctx.lineTo(LW, y - 3);
+    for (var i = 0; i < count; i++) {
+      var bx = startX + i * step;
+      var by = y + Math.sin((i / count) * Math.PI) * -sag + sag;
+      if (i === 0) lctx.moveTo(bx, by);
+      else {
+        var px = startX + (i - 1) * step;
+        var py = y + Math.sin(((i - 1) / count) * Math.PI) * -sag + sag;
+        var mx = (px + bx) / 2;
+        var my = (py + by) / 2 + 3;
+        lctx.quadraticCurveTo(mx, my, bx, by);
+      }
+    }
     lctx.stroke();
 
-    var step = 46;
-    var count = Math.max(6, Math.floor(LW / step));
-    var startX = (LW - (count - 1) * step) / 2;
-    for (var i = 0; i < count; i++) {
-      var col = BULBS[i % BULBS.length];
-      var phase = hash(i + 1) * 6.28;
-      var tw = 0.55 + 0.45 * Math.sin(t / 700 + phase);
-      lctx.globalAlpha = 0.55 + 0.35 * tw;
-      lctx.shadowBlur = 9;
+    for (var j = 0; j < count; j++) {
+      var col = BULBS[j % BULBS.length];
+      var phase = hash(j + 1) * 6.28;
+      var tw = 0.5 + 0.5 * Math.sin(t / 650 + phase);
+      var cy = y + Math.sin((j / count) * Math.PI) * -sag + sag;
+      var r = 2.4 + 0.6 * tw;
+      lctx.globalAlpha = 0.7 + 0.3 * tw;
+      lctx.shadowBlur = 16;
       lctx.shadowColor = col;
       lctx.fillStyle = col;
       lctx.beginPath();
-      lctx.arc(startX + i * step, y, 2.1, 0, 6.2832);
+      lctx.arc(startX + j * step, cy + 2, r, 0, 6.2832);
+      lctx.fill();
+      lctx.shadowBlur = 4;
+      lctx.fillStyle = "#ffffff";
+      lctx.globalAlpha = 0.55 + 0.35 * tw;
+      lctx.beginPath();
+      lctx.arc(startX + j * step - r * 0.3, cy + 2 - r * 0.35, r * 0.32, 0, 6.2832);
       lctx.fill();
     }
     lctx.globalAlpha = 1;
@@ -135,3 +156,4 @@
   resize();
   requestAnimationFrame(tick);
 })();
+
