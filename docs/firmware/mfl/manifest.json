@@ -1,0 +1,9 @@
+{
+  "version": "v1.0.0 (MFL)",
+  "files": [
+    { "name": "mfl-bootloader.bin",     "offset": 0 },
+    { "name": "mfl-partitions.bin",     "offset": 32768 },
+    { "name": "mfl-otadata.bin",        "offset": 57344 },
+    { "name": "mfl-recovery-1.0.0.bin", "offset": 12910592 }
+  ]
+}

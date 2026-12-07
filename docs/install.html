@@ -108,7 +108,16 @@
   input:focus,select:focus{outline:none;border-color:var(--fg);box-shadow:0 0 0 3px color-mix(in srgb,var(--fg) 12%,transparent)}
   .chk{display:flex;gap:11px;align-items:flex-start;font-size:13.5px;margin:11px 0;cursor:pointer;transition:.2s}
   .chk input{width:auto;margin:3px 0 0;accent-color:var(--accent)}
-
+  .variants{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0 8px}
+  .variant{text-align:left;background:var(--card);border:1px solid var(--line);border-radius:12px;
+    padding:14px;cursor:pointer;color:var(--fg);font:inherit;transition:.15s}
+  .variant b{display:block;font-size:15px;margin-bottom:4px;letter-spacing:.01em}
+  .variant span{font-size:12px;color:var(--mut);line-height:1.5;display:block}
+  .variant:hover{border-color:color-mix(in srgb,var(--accent) 40%,var(--line))}
+  .variant.on{border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 12%,transparent)}
+  .variant.on b{color:var(--accent)}
+  .fwhead{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);margin:18px 0 2px}
+  @media (max-width:560px){.variants{grid-template-columns:1fr}}
   .bar{height:9px;background:var(--chip);border:1px solid var(--line);border-radius:999px;overflow:hidden;margin:16px 0 8px}
   .fill{height:100%;width:0%;border-radius:999px;background:var(--accent);position:relative;transition:width .2s}
   .fill::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(45deg,
@@ -136,6 +145,12 @@
     box-shadow:0 24px 60px rgba(0,0,0,.4);animation:pop .3s cubic-bezier(.2,.7,.2,1)}
   .donebadge{width:58px;height:58px;margin:0 auto 12px;border-radius:50%;background:var(--accent);color:var(--accent-fg);
     display:grid;place-items:center;font-size:30px;animation:pop .45s cubic-bezier(.2,.7,.2,1)}
+  .vlist{display:flex;flex-direction:column;gap:8px;margin:14px 0 10px}
+  .vrow{display:block;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);
+    border-radius:11px;padding:13px 15px;cursor:pointer;color:var(--fg);font:inherit;transition:.15s}
+  .vrow:hover{border-color:var(--accent);transform:translateY(-1px)}
+  .vrow b{display:block;font-size:15px;margin-bottom:3px;letter-spacing:.01em}
+  .vrow span{display:block;font-size:12px;color:var(--mut);line-height:1.5}
   .spin{width:16px;height:16px;border:2px solid var(--mut);border-top-color:var(--accent);border-radius:50%;
     display:inline-block;animation:spin3 .8s linear infinite;vertical-align:-3px}
 
@@ -266,7 +281,7 @@
           <input type="text" id="app0url" data-i18n-ph="urlph">
           <div class="picked" id="app0info"></div>
         </div>
-        <div class="pane">
+        <div class="pane" id="app1pane">
           <div class="paneh">App1 <span class="opt" data-i18n="optional"></span></div>
           <input type="file" id="app1file" accept=".bin">
           <input type="text" id="app1url" data-i18n-ph="urlph">
@@ -340,6 +355,22 @@
   <div class="row" style="justify-content:center;margin-bottom:0"><button class="btn" id="d_ok" data-i18n="ok"></button></div>
 </div></div>
 
+<div class="modal" id="vmodal"><div class="mbox">
+  <h3 data-i18n="v_h" style="color:var(--fg);margin-top:0;font-size:16px;text-transform:none;letter-spacing:-.01em"></h3>
+  <div class="vlist">
+    <button class="vrow" data-v="dbfm" type="button">
+      <b>DBFM</b><span data-i18n="v_dbfm_d"></span>
+    </button>
+    <button class="vrow" data-v="mfl" type="button">
+      <b>MFL</b><span data-i18n="v_mfl_d"></span>
+    </button>
+  </div>
+  <p class="note" data-i18n="v_note"></p>
+  <div class="row right" style="margin-top:14px">
+    <button class="btn ghost" id="vcancel" data-i18n="cf_no"></button>
+  </div>
+</div></div>
+
 <script type="module">
 import { ESPLoader, Transport } from "https://unpkg.com/esptool-js/bundle.js";
 
@@ -353,6 +384,11 @@ const I18N = {
     s1_h:"Boot Manager Flasher", s1_p:"Connect your ATS Mini over USB.",
     select:"Select device", next:"Next", back:"Back", chip:"Chip",
     s2_h:"Step 2 · Firmware (optional)", s2_p:"Pre-install an app firmware (OTA .bin or merged image) now?",
+    v_h:"Choose boot manager",
+    v_dbfm_d:"Dual-boot manager. Two app slots, Wi-Fi updates, backup and restore, partition and NVS tools.",
+    v_mfl_d:"Multi firmware launcher. Keeps many firmwares in applist and boots the selected one from app0.",
+    v_note:"DBFM and MFL are not compatible.",
+    fw_opt:"Firmware (optional)",
     yes:"Yes, choose firmware", no:"No, skip", optional:"optional", urlph:"…or paste a direct .bin URL",
     s3_h:"Step 3 · Terms & warnings", s3_p:"Please read carefully before continuing.",
     warn_h:"Warnings",
@@ -384,6 +420,11 @@ const I18N = {
     s1_h:"Прошивальщик загрузчика", s1_p:"Подключите ATS Mini по USB.",
     select:"Выбрать устройство", next:"Далее", back:"Назад", chip:"Чип",
     s2_h:"Шаг 2 · Прошивка (необязательно)", s2_p:"Установить прошивку приложения (OTA .bin) сразу?",
+    v_h:"Выбор загрузочного менеджера",
+    v_dbfm_d:"Двухзагрузочный менеджер. Два слота приложений, обновления по Wi-Fi, резервное копирование и восстановление, разделы и NVS.",
+    v_mfl_d:"Мульти-лаунчер прошивок. Хранит несколько прошивок в applist и запускает выбранную из app0.",
+    v_note:"DBFM и MFL несовместимы.",
+    fw_opt:"Прошивка (необязательно)",
     yes:"Да, выбрать файл", no:"Нет, пропустить", optional:"необязательно", urlph:"…или вставьте прямую ссылку на .bin",
     s3_h:"Шаг 3 · Условия и предупреждения", s3_p:"Внимательно прочитайте перед продолжением.",
     warn_h:"Предупреждения",
@@ -415,6 +456,11 @@ const I18N = {
     s1_h:"부트매니저 플래셔", s1_p:"ATS Mini를 USB로 연결하세요.",
     select:"장치 선택", next:"다음", back:"뒤로", chip:"칩",
     s2_h:"2단계 · 펌웨어 (선택)", s2_p:"앱 펌웨어(OTA .bin)를 미리 설치할까요?",
+    v_h:"부트 매니저 선택",
+    v_dbfm_d:"듀얼부트 매니저. app0/app1 두 슬롯, Wi-Fi 업데이트, 백업·복원, 파티션과 NVS 도구.",
+    v_mfl_d:"멀티 펌웨어 런처. 여러 펌웨어를 applist에 보관하고 선택한 것을 app0로 부팅합니다.",
+    v_note:"DBFM과 MFL은 서로 호환되지 않습니다.",
+    fw_opt:"펌웨어 (선택)",
     yes:"예, 파일 고르기", no:"아니오, 건너뛰기", optional:"선택", urlph:"…또는 .bin 직접 링크 붙여넣기",
     s3_h:"3단계 · 약관 및 주의사항", s3_p:"계속하기 전에 꼭 읽어주세요.",
     warn_h:"주의사항",
@@ -446,6 +492,11 @@ const I18N = {
     s1_h:"引导加载器刷写器", s1_p:"通过 USB 连接你的 ATS Mini。",
     select:"选择设备", next:"下一步", back:"返回", chip:"芯片",
     s2_h:"第 2 步 · 固件（可选）", s2_p:"现在预装应用固件（OTA .bin）吗？",
+    v_h:"选择引导管理器",
+    v_dbfm_d:"双启动管理器。两个应用槽位、Wi-Fi 更新、备份与恢复、分区与 NVS 工具。",
+    v_mfl_d:"多固件启动器。把多个固件保存在 applist，并从 app0 启动所选固件。",
+    v_note:"DBFM 与 MFL 不兼容。",
+    fw_opt:"固件（可选）",
     yes:"是，选择固件", no:"否，跳过", optional:"可选", urlph:"…或粘贴 .bin 直链",
     s3_h:"第 3 步 · 条款与警告", s3_p:"继续前请仔细阅读。",
     warn_h:"警告",
@@ -477,6 +528,11 @@ const I18N = {
     s1_h:"ブートマネージャー書き込みツール", s1_p:"ATS Mini を USB で接続してください。",
     select:"デバイスを選択", next:"次へ", back:"戻る", chip:"チップ",
     s2_h:"ステップ2 · ファームウェア（任意）", s2_p:"アプリのファームウェア（OTA .bin）を先に書き込みますか？",
+    v_h:"ブートマネージャーを選択",
+    v_dbfm_d:"デュアルブートマネージャー。2 つのアプリスロット、Wi-Fi 更新、バックアップと復元、パーティションと NVS ツール。",
+    v_mfl_d:"マルチファームウェアランチャー。複数のファームウェアを applist に保存し、選んだものを app0 から起動します。",
+    v_note:"DBFM と MFL は互換性がありません。",
+    fw_opt:"ファームウェア（任意）",
     yes:"はい、ファイルを選ぶ", no:"いいえ、スキップ", optional:"任意", urlph:"…または .bin の直リンクを貼り付け",
     s3_h:"ステップ3 · 規約と警告", s3_p:"続行する前によくお読みください。",
     warn_h:"警告",
@@ -555,20 +611,46 @@ let NEED=[
   {name:"ats-mini-partitions-v4.bin", local:"firmware/ats-mini-partitions-v4.bin", addr:0x8000},
   {name:"ats-mini-recovery-4.3.8.bin", local:"firmware/ats-mini-recovery-4.3.8.bin", addr:0x860000},
 ];
+let variant="dbfm";
 
-// firmware/manifest.json lists the files to flash; updating a release means
+// Each variant has its own directory and manifest; updating a release means
 // replacing those files and editing the manifest, not this script.
-async function loadManifest(){
+async function loadManifest(v){
+  variant = v;
+  const dir = v === "mfl" ? "firmware/mfl/" : "firmware/";
+  if(v === "mfl"){
+    NEED=[
+      {name:"mfl-bootloader.bin", local:dir+"mfl-bootloader.bin", addr:0x0},
+      {name:"mfl-partitions.bin", local:dir+"mfl-partitions.bin", addr:0x8000},
+      {name:"mfl-otadata.bin", local:dir+"mfl-otadata.bin", addr:0xE000},
+      {name:"mfl-recovery-1.0.0.bin", local:dir+"mfl-recovery-1.0.0.bin", addr:0xC50000},
+    ];
+  }
   try{
-    const r=await fetch("firmware/manifest.json",{cache:"no-store"});
+    const r=await fetch(dir+"manifest.json",{cache:"no-store"});
     if(!r.ok) return;
     const m=await r.json();
     if(m.version) $("fver").textContent=m.version;
     if(Array.isArray(m.files) && m.files.length){
-      NEED=m.files.map(f=>({name:f.name, local:"firmware/"+f.name, addr:Number(f.offset)||0}));
+      NEED=m.files.map(f=>({name:f.name, local:dir+f.name, addr:Number(f.offset)||0}));
     }
   }catch(e){}
 }
+
+function setVariant(v){
+  document.querySelectorAll(".vrow").forEach(b=>b.classList.toggle("on",b.dataset.v===v));
+  $("app1pane").style.display = v === "mfl" ? "none" : "";
+  if(v === "mfl"){ useApp = false; $("fwbox").style.display = "none"; }
+  loadManifest(v);
+}
+
+document.querySelectorAll(".vrow").forEach(b=>{
+  b.onclick = () => {
+    setVariant(b.dataset.v);
+    $("vmodal").classList.remove("on");
+    show(b.dataset.v === "mfl" ? 3 : 2);
+  };
+});
 
 // A merged (full) image carries a partition table at 0x8000; extract just the
 // first app image from it so it can go into a slot, exactly like the firmware.
@@ -660,6 +742,7 @@ async function runFlash(){
     }
     if(useApp){
       for(const [id,addr,nm] of [["app0",0x10000,"App0"],["app1",0x390000,"App1"]]){
+        if(id==="app1" && variant==="mfl") continue;
         const url=($(id+"url").value||"").trim(), file=$(id+"file").files[0];
         if(!url && !file) continue;
         let raw,fn;
@@ -695,7 +778,8 @@ function closeModal(){ $("modal").classList.remove("on"); }
 function showDone(){ $("d_h").textContent=T("done_h"); $("d_p").textContent=T("done_p"); $("dmodal").classList.add("on"); }
 
 $("select").onclick=async()=>{ try{ await connect(); $("next1").disabled=false; } catch(e){ status(T("err")+": "+e.message); } };
-$("next1").onclick=()=>show(2);
+$("next1").onclick=()=>$("vmodal").classList.add("on");
+$("vcancel").onclick=()=>$("vmodal").classList.remove("on");
 $("back2").onclick=()=>show(1);
 $("yes2").onclick=()=>{ useApp=true; $("fwbox").style.display="block"; };
 $("no2").onclick=()=>{ useApp=false; $("fwbox").style.display="none"; show(3); };
@@ -709,7 +793,7 @@ $("next2").onclick=()=>{
 ["app0","app1"].forEach(id=>{
   $(id+"file").onchange=()=>{ const f=$(id+"file").files[0]; $(id+"info").textContent=f?f.name:""; };
 });
-$("back3").onclick=()=>show(2);
+$("back3").onclick=()=>{ if(variant==="mfl") $("vmodal").classList.add("on"); else show(2); };
 const chk=()=>{ $("next3").disabled=!($("ag1").checked && $("ag2").checked); };
 $("ag1").onchange=chk; $("ag2").onchange=chk;
 $("next3").onclick=()=>show(4);
@@ -723,7 +807,7 @@ $("d_ok").onclick=()=>$("dmodal").classList.remove("on");
   let l=null; try{l=localStorage.getItem("ats-inst-lang");}catch(e){}
   if(!l){ const n=(navigator.language||"en").slice(0,2).toLowerCase();
     l={ru:"ru",ko:"ko",zh:"zh",ja:"ja"}[n]||"en"; }
-  setLang(l); show(1); loadManifest();
+  setLang(l); show(1); setVariant("dbfm");
   if(!navigator.serial){
     status(T("mobile_hint"));
     $("chipinfo").textContent=T("mobile_hint");
