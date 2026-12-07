@@ -150,6 +150,10 @@
     border-radius:11px;padding:13px 15px;cursor:pointer;color:var(--fg);font:inherit;transition:.15s}
   .vrow:hover{border-color:var(--accent);transform:translateY(-1px)}
   .vrow b{display:block;font-size:15px;margin-bottom:3px;letter-spacing:.01em}
+  .vrow .rec{font-style:normal;font-size:9.5px;font-weight:700;letter-spacing:.02em;color:var(--accent);
+    background:color-mix(in srgb,var(--accent) 10%,transparent);
+    border:1px solid color-mix(in srgb,var(--accent) 35%,transparent);
+    border-radius:99px;padding:2px 7px;margin-left:6px;vertical-align:1px}
   .vrow span{display:block;font-size:12px;color:var(--mut);line-height:1.5}
   .spin{width:16px;height:16px;border:2px solid var(--mut);border-top-color:var(--accent);border-radius:50%;
     display:inline-block;animation:spin3 .8s linear infinite;vertical-align:-3px}
@@ -359,7 +363,7 @@
   <h3 data-i18n="v_h" style="color:var(--fg);margin-top:0;font-size:16px;text-transform:none;letter-spacing:-.01em"></h3>
   <div class="vlist">
     <button class="vrow" data-v="dbfm" type="button">
-      <b>DBFM</b><span data-i18n="v_dbfm_d"></span>
+      <b>DBFM <em class="rec" data-i18n="v_rec"></em></b><span data-i18n="v_dbfm_d"></span>
     </button>
     <button class="vrow" data-v="mfl" type="button">
       <b>MFL</b><span data-i18n="v_mfl_d"></span>
@@ -385,6 +389,7 @@ const I18N = {
     select:"Select device", next:"Next", back:"Back", chip:"Chip",
     s2_h:"Step 2 · Firmware (optional)", s2_p:"Pre-install an app firmware (OTA .bin or merged image) now?",
     v_h:"Choose boot manager",
+    v_rec:"Recommended",
     v_dbfm_d:"Dual-boot manager. Two app slots, Wi-Fi updates, backup and restore, partition and NVS tools.",
     v_mfl_d:"Multi firmware launcher. Keeps many firmwares in applist and boots the selected one from app0.",
     v_note:"DBFM and MFL are not compatible.",
@@ -421,6 +426,7 @@ const I18N = {
     select:"Выбрать устройство", next:"Далее", back:"Назад", chip:"Чип",
     s2_h:"Шаг 2 · Прошивка (необязательно)", s2_p:"Установить прошивку приложения (OTA .bin) сразу?",
     v_h:"Выбор загрузочного менеджера",
+    v_rec:"Рекомендуется",
     v_dbfm_d:"Двухзагрузочный менеджер. Два слота приложений, обновления по Wi-Fi, резервное копирование и восстановление, разделы и NVS.",
     v_mfl_d:"Мульти-лаунчер прошивок. Хранит несколько прошивок в applist и запускает выбранную из app0.",
     v_note:"DBFM и MFL несовместимы.",
@@ -457,6 +463,7 @@ const I18N = {
     select:"장치 선택", next:"다음", back:"뒤로", chip:"칩",
     s2_h:"2단계 · 펌웨어 (선택)", s2_p:"앱 펌웨어(OTA .bin)를 미리 설치할까요?",
     v_h:"부트 매니저 선택",
+    v_rec:"추천",
     v_dbfm_d:"듀얼부트 매니저. app0/app1 두 슬롯, Wi-Fi 업데이트, 백업·복원, 파티션과 NVS 도구.",
     v_mfl_d:"멀티 펌웨어 런처. 여러 펌웨어를 applist에 보관하고 선택한 것을 app0로 부팅합니다.",
     v_note:"DBFM과 MFL은 서로 호환되지 않습니다.",
@@ -493,6 +500,7 @@ const I18N = {
     select:"选择设备", next:"下一步", back:"返回", chip:"芯片",
     s2_h:"第 2 步 · 固件（可选）", s2_p:"现在预装应用固件（OTA .bin）吗？",
     v_h:"选择引导管理器",
+    v_rec:"推荐",
     v_dbfm_d:"双启动管理器。两个应用槽位、Wi-Fi 更新、备份与恢复、分区与 NVS 工具。",
     v_mfl_d:"多固件启动器。把多个固件保存在 applist，并从 app0 启动所选固件。",
     v_note:"DBFM 与 MFL 不兼容。",
@@ -529,6 +537,7 @@ const I18N = {
     select:"デバイスを選択", next:"次へ", back:"戻る", chip:"チップ",
     s2_h:"ステップ2 · ファームウェア（任意）", s2_p:"アプリのファームウェア（OTA .bin）を先に書き込みますか？",
     v_h:"ブートマネージャーを選択",
+    v_rec:"推奨",
     v_dbfm_d:"デュアルブートマネージャー。2 つのアプリスロット、Wi-Fi 更新、バックアップと復元、パーティションと NVS ツール。",
     v_mfl_d:"マルチファームウェアランチャー。複数のファームウェアを applist に保存し、選んだものを app0 から起動します。",
     v_note:"DBFM と MFL は互換性がありません。",
