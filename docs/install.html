@@ -577,6 +577,7 @@ function setLang(l){
   document.querySelectorAll("#langmenu button").forEach(b=>b.classList.toggle("on",b.dataset.lang===l));
   const lbl=$("langlabel"); if(lbl) lbl.textContent=LANG_NAME[l]||"English";
   try{localStorage.setItem("ats-inst-lang",l);}catch(e){}
+  try{document.dispatchEvent(new CustomEvent("dbfm:lang",{detail:{lang:l}}));}catch(e){}
 }
 const langsEl=$("langs");
 $("langcur").addEventListener("click",e=>{
